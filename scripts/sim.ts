@@ -8,7 +8,7 @@ const assert = (c: unknown, m: string) => { if (!c) { fails++; console.log("FAIL
 
 for (let run = 0; run < 200; run++) {
   let now = 1_000_000;
-  const { doc, host } = createEvent("Test", "Andrew", now);
+  const { doc, host } = createEvent("Test", "Host", now);
   const actorA = { admin: true };
   applyAction(doc, actorA, { type: "seedDemo" }, now);
   // random group assignment imbalance

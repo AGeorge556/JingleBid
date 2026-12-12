@@ -15,7 +15,7 @@ async function get(path: string): Promise<J> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
-  const c = await post("/api/events", { name: "Christmas at Andrew's", hostName: "Host" });
+  const c = await post("/api/events", { name: "Christmas party", hostName: "Host" });
   ok(c.code && c.adminKey && c.playerKey, "create event");
   const { code, adminKey: a } = c;
   const A = (action: J) => post(`/api/e/${code}`, { a, action });

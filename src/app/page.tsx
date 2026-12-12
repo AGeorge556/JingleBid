@@ -78,10 +78,10 @@ export default function Home() {
             <form onSubmit={create} className="card p-5 space-y-3">
               <div className="font-display text-xl font-semibold">Host a gathering</div>
               <Field label="Your name">
-                <input className="input" value={host} onChange={(e) => setHost(e.target.value)} placeholder="Andrew" maxLength={40} required />
+                <input className="input" value={host} onChange={(e) => setHost(e.target.value)} placeholder="Your name" maxLength={40} required />
               </Field>
               <Field label="Event name">
-                <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Christmas at Andrew's" maxLength={60} />
+                <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Christmas at home" maxLength={60} />
               </Field>
               <button className="btn btn-primary w-full" disabled={busy || !host.trim()}>{busy ? "Creating…" : "Create the event"}</button>
               <p className="text-xs muted">Free and private. You get a host page plus a join code to share.</p>

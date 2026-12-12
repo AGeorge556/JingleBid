@@ -55,7 +55,7 @@ export default function Home() {
             <p className="mt-4 text-lg muted max-w-xl">
               Everyone brings a mystery gift. Coins are won in party games. Then the TV runs the auction by itself while phones do the bidding.
             </p>
-            <div className="mt-8 grid sm:grid-cols-2 gap-3">
+            <div className="mt-8 hidden sm:grid sm:grid-cols-2 gap-3">
               {FEATURES.map(([i, t, d]) => (
                 <div key={t} className="card-soft p-4">
                   <div className="text-2xl">{i}</div>

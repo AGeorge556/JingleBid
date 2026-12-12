@@ -57,6 +57,11 @@ Locally (and on a laptop at home on the same Wi-Fi) data is kept in `.data/`.
 In the cloud (Vercel) it needs a Postgres database: set `DATABASE_URL` (or connect a Postgres store,
 which sets `POSTGRES_URL`). The app creates its one table by itself.
 
+Accounts (`/account`, email and password sign-up) use Neon Auth and are optional: the game itself
+never asks for one. They need `NEON_AUTH_BASE_URL` (written to `.env.local` by `neon deploy`) and
+`NEON_AUTH_COOKIE_SECRET` (make your own: `openssl rand -base64 32`). When hosting, set both there
+too and allow the site's address with `neon neon-auth domain add https://your-site`.
+
 ```bash
 npm test           # engine checks: draws, rules, 200 simulated auctions
 npm run e2e -- http://localhost:3000   # full party over HTTP with 8 concurrent bidders

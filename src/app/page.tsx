@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo, Snow, useToast, Field } from "@/components/ui";
 import { keyStore } from "@/lib/client";
@@ -45,6 +46,7 @@ export default function Home() {
       <div className="relative z-10 max-w-5xl mx-auto px-5 py-8 sm:py-14">
         <header className="flex items-center justify-between">
           <Logo />
+          <Link className="btn btn-ghost btn-sm" href="/account">Account</Link>
         </header>
 
         <section className="mt-10 grid lg:grid-cols-[1.2fr_1fr] gap-8 items-start">

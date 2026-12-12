@@ -11,6 +11,9 @@
     "e2e": "node --import tsx scripts/e2e.ts"
   },
   "dependencies": {
+    "@neon/auth": "^0.8.2",
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "canvas-confetti": "^1.9.4",
     "next": "16.5.1",
     "postgres": "^4.3.0",

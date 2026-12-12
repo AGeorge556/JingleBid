@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Jingle Bid 🎁🔨
 
-## Getting Started
+A private Secret Santa web app with a twist: a blind draw ("you're buying for a guy / a girl"),
+one shared budget, and a live gift auction on the TV where everyone bids from their phone with
+coins they earned in party games. It runs itself, so nobody has to be the auctioneer.
 
-First, run the development server:
+## Screens
+
+| Screen | Address | Who uses it |
+| --- | --- | --- |
+| Home | `/` | Create an event or join one with a code |
+| Player | `/e/CODE` | Everyone, on their phone |
+| TV | `/e/CODE/tv` | The TV browser (or a laptop cast to the TV) |
+| Host panel | `/e/CODE/admin` | The host (opened through the private host link) |
+
+## How to run the night
+
+**Weeks before**
+1. Open the site, tap **Host a gathering**, give it a name and your name. You land in the host panel.
+   Save your host link somewhere private (Start tab, "Copy host link").
+2. **People**: paste the guest list (one name per line) and put each person in a group
+   (Guys / Girls by default; rename or add groups any time).
+3. **Settings**: set the party date, gift budget and currency.
+4. **Start**: copy the invite message and send it to the group chat. Each person opens it, taps their
+   name and picks a 4-digit PIN (so they can sign in again on another phone).
+5. **Draw** (once most people joined): add any rules (who can't draw whom, forced matches), then
+   **Draw now**. Everyone opens the app and unwraps their draw: "You're buying for a girl 👧".
+   Classic mode (a named person) and no-draw mode are also there.
+6. People fill their wishlist and register their gift in **My gift**: a secret title (only revealed when
+   sold), up to 3 hints that unlock one by one on the TV, and what the wrapping looks like.
+
+**On the night**
+1. Put the gifts on a table and write the lot number from the **Gifts** tab on each one.
+2. Open `/e/CODE/tv` on the TV and press **Start TV mode** (turns on sound and full screen).
+   The lobby shows a QR code so latecomers can join.
+3. Play games. In **Coins & games** tap the winners in order and press **Award**; coins appear on
+   everyone's phone instantly. Use "Give or take coins" for bonuses.
+4. In **Auction** press **Start auction**. Each lot opens for 20 seconds, then the TV counts
+   "going once… twice… three times… SOLD!" every 4 seconds. Any bid restarts the count.
+5. The app keeps it fair by itself: one gift per person, nobody wins their own gift, only the
+   matching group bids on each lot, and it blocks any bid that would leave someone without a gift.
+   Lots nobody bids on are handed out at the end ("Santa's choice").
+6. **Pause** any time for another game (the TV shows the leaderboard), then **Resume**.
+   If something goes wrong: Undo last bid, Sell now, Skip lot, or Reset auction.
+
+Tip: do a rehearsal first. On a fresh event, the Start tab has **Add sample guests**, which adds
+8 people with gifts so you can try the draw and the auction.
+
+## Running it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Locally (and on a laptop at home on the same Wi-Fi) data is kept in `.data/`.
+In the cloud (Vercel) it needs a Postgres database: set `DATABASE_URL` (or connect a Postgres store,
+which sets `POSTGRES_URL`). The app creates its one table by itself.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test           # engine checks: draws, rules, 200 simulated auctions
+npm run e2e -- http://localhost:3000   # full party over HTTP with 8 concurrent bidders
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## How it works
 
-## Learn More
+- Next.js (App Router) with one JSON document per event, updated inside a database transaction.
+- Phones and the TV poll every second during the auction; all timing is computed on the server,
+  so the auction moves on without a moderator, and the TV and phones stay in sync.
+- Keys: each player has a private key (kept on their phone, or sent as a personal link by the host).
+  The host has a separate host key. Gift contents, other people's draws and keys never leave the server.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See `FEATURES.md` for the feature research.

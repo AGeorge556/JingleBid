@@ -224,8 +224,10 @@ The old code would have used the whole 5 GB month in about 22 minutes of auction
 0.35 GB for a night with a 45-minute auction, on 3 servers. Every extra server adds one read per change.
 
 Speed on real Vercel servers, 13 December, from a PC in Egypt: 35 phones, the host and a TV for 5 minutes of auction, 148 bids.
-A bid showed on the TV in 0.77 s at p95 (M4 asks for under 1 s) and nothing failed. Before the bid check was shared
-between screens and the TV polled twice as often, it took 1.73 s (on a busier PC).
+Nothing failed. From the moment the server accepted a bid, it showed on the TV in 0.77 s at p95. Before the bid check was
+shared between screens and the TV polled twice as often, it took 1.73 s (on a busier PC). M4 counts from the tap, which
+adds the trip to the server: a bid was answered in 0.43 s at p95. So M4 is close to its 1 s target, not proven.
+Three such runs together, with their setup, made the development database send 77 MB.
 
 A full auction, 13 December, on 3 local servers: 35 phones, 35 lots and 869 bids took 39.6 minutes. Everyone got a gift,
 nothing failed, and the database sent 239 MB.
@@ -233,6 +235,7 @@ nothing failed, and the database sent 239 MB.
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
 | D6 | The host can open any guest's personal link, so "hidden from host" rests on trust | Weakens the secret | P2 | Say so in the app |
+| D10 | The TV's final list shows only the first 12 gifts (measured at 720p and 1080p with 35) | With 17 guests, 5 gifts are missing from the last screen | P1 | Make the list fit up to 35 gifts |
 | D9 | Tests don't run automatically on a pull request | A break can reach production | P1 | Run build, lint and engine tests on every PR |
 
 ## 9. How it is built

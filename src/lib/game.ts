@@ -222,6 +222,48 @@ export function runDraw(doc: EventDoc, now = Date.now()) {
   pushFeed(doc, `Names are drawn! Open the app to see who you got.`, "🎲", now);
 }
 
+/** Group draw: how many labels of each group are still to be dealt, so gifts end up matching guests. */
+export function labelsLeft(doc: EventDoc): Map<ID, number> {
+  const dealt = Object.values(doc.draw?.assignments ?? {});
+  return new Map(
+    doc.groups.map((g) => {
+      const members = doc.participants.filter((p) => p.groupId === g.id).length;
+      const wanted = Math.max(members, doc.draw?.expected?.[g.id] ?? 0);
+      return [g.id, Math.max(0, wanted - dealt.filter((id) => id === g.id).length)];
+    }),
+  );
+}
+
+/** Opens a draw where each guest draws their own label. Calling it again corrects the expected numbers. */
+export function openSelfDraw(doc: EventDoc, expected: Record<ID, number>, now = Date.now()) {
+  if (doc.settings.drawMode !== "group") throw new GameError("Only the blind group draw can be opened this way.");
+  if (doc.auction.status !== "setup") throw new GameError("The auction already started, so the draw is locked.");
+  if (doc.draw && !doc.draw.expected) throw new GameError("The names are already drawn. Clear the draw first.");
+  if (Object.values(expected).reduce((a, b) => a + b, 0) < 2) throw new GameError("Type how many people you expect in each group.");
+  if (doc.draw) {
+    doc.draw.expected = expected;
+    return;
+  }
+  doc.draw = { at: now, assignments: {}, seenBy: [], revealed: false, expected };
+  pushFeed(doc, "The draw is open! Tap the gift box to see who you're buying for.", "🎲", now);
+}
+
+/** One guest draws their own label. Also covers people who join after a normal group draw. */
+export function drawLabel(doc: EventDoc, pid: ID, rnd = Math.random) {
+  const p = mustP(doc, pid);
+  if (doc.settings.drawMode !== "group" || !doc.draw) throw new GameError("The draw isn't open yet.");
+  if (doc.auction.status !== "setup") throw new GameError("The auction already started, so the draw is locked.");
+  if (doc.draw.assignments[pid]) throw new GameError("You already drew.");
+  if (!doc.groups.some((g) => g.id === p.groupId)) throw new GameError("Pick your group first, under About you.");
+  const forced = doc.rules.forced.find((f) => f.giver === pid)?.recipient;
+  const forcedGroup = doc.groups.find((g) => g.id === forced)?.id ?? findP(doc, forced)?.groupId;
+  const bag = [...labelsLeft(doc)].flatMap(([id, n]) => Array<ID>(n).fill(id));
+  // the bag is only empty when forced pairs or removed guests used up the labels
+  doc.draw.assignments[pid] = forcedGroup ?? bag[Math.floor(rnd() * bag.length)] ?? p.groupId!;
+  doc.draw.seenBy.push(pid);
+  for (const gift of doc.gifts) if (gift.broughtBy === pid) applyDrawToGift(doc, gift);
+}
+
 export function applyDrawToGift(doc: EventDoc, gift: Gift) {
   const a = doc.draw?.assignments[gift.broughtBy];
   if (!a) return;

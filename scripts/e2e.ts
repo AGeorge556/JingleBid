@@ -40,6 +40,9 @@ async function main() {
   }
   const dup = await post(`/api/e/${code}`, { action: { type: "join", name: "Sara", pin: "9999" } });
   ok(dup.status === 401, "wrong PIN for a taken name is refused");
+  for (let i = 0; i < 4; i++) await post(`/api/e/${code}`, { action: { type: "join", name: "Sara", pin: "9999" } });
+  const locked = await post(`/api/e/${code}`, { action: { type: "join", name: "Sara", pin: "1234" } });
+  ok(locked.status === 429, "wrong PINs are counted between requests, and five lock the name");
   const P = (n: string, action: J) => post(`/api/e/${code}`, { k: keys[n], action });
   r = await P("Sara", { type: "addWish", title: "Scented candle", price: "200" });
   ok(r.status === 200, "wishlist item added");

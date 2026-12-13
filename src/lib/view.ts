@@ -91,6 +91,7 @@ export interface AdminExtras {
   people: (PersonView & { key: string; lastSeenAt?: number })[];
   assignments?: Record<ID, ID>;
   drawHidden: boolean;
+  labels?: { groupId: ID; members: number; dealt: number; expected?: number }[]; // group draw: do gifts match guests?
   gifts: (MyGiftView & { broughtBy: ID; hidden: boolean })[];
   feasibility: { ok: boolean; message?: string };
   storage: string;
@@ -153,7 +154,8 @@ function wishView(items: Participant["wishlist"], viewer: ID | undefined, owner:
     url: w.url,
     price: w.price,
     note: w.note,
-    reserved: viewer === owner ? undefined : w.reservedBy ? (w.reservedBy === viewer ? "me" : "other") : undefined,
+    // a keyless viewer might be the owner peeking, so they learn nothing either
+    reserved: !viewer || viewer === owner ? undefined : w.reservedBy ? (w.reservedBy === viewer ? "me" : "other") : undefined,
   }));
 }
 
@@ -362,6 +364,15 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       people: doc.participants.map((x, i) => ({ ...people[i], key: x.key, lastSeenAt: x.lastSeenAt })),
       assignments: doc.draw && !hidden ? doc.draw.assignments : undefined,
       drawHidden: hidden,
+      labels:
+        doc.draw && s.drawMode === "group"
+          ? doc.groups.map((g) => ({
+              groupId: g.id,
+              members: doc.participants.filter((x) => x.groupId === g.id).length,
+              dealt: Object.values(doc.draw!.assignments).filter((id) => id === g.id).length,
+              expected: doc.draw!.expected?.[g.id],
+            }))
+          : undefined,
       gifts: doc.gifts.map((g) => {
         const secret = hidden && g.broughtBy !== hostId && g.status !== "sold" && g.status !== "assigned";
         const v = myGiftView(g);

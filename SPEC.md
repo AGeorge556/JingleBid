@@ -152,7 +152,7 @@ Exclusions affect person draws only.
 | A6 | Unsold lots are handed out fairly at the end | Live |
 | A7 | Host can pause, resume, undo a bid, sell now, skip, reset | Live |
 | A8 | Hints unlock over time; title and bringer appear when sold | Live |
-| A9 | Bids are timed in the order they are accepted | Fix (D5) |
+| A9 | Bids are timed in the order they are accepted | Live |
 | A10 | The whole auction fits in about 45 minutes, through a time limit per lot | New |
 
 **Exact rules**
@@ -207,7 +207,7 @@ sign-out. It gets no work before the party. Q16 decides its future.
 
 ## 8. Known problems
 
-D1 to D5 were reproduced against the engine on 2026-12-12. D1, D2 and D3 were fixed on 2026-12-13 and have checks in `scripts/sim.ts`.
+D1 to D5 were reproduced against the engine on 2026-12-12. D1, D2, D3 and D5 were fixed on 2026-12-13 and have checks in `scripts/sim.ts`.
 
 D7 was fixed on 2026-12-13. Measured with `scripts/load.ts`: 35 phones, the host and a TV, a 90 KB event, local Postgres.
 
@@ -222,7 +222,6 @@ The old code would have used the whole 5 GB month in about 22 minutes of auction
 
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
-| D5 | A bid takes its time before it waits for the lock | In the test, a higher bid moved the closing time 2 s earlier | **P0** | Read the clock after taking the lock |
 | D4 | The auction starts with fewer gifts than people, with no warning | Someone gets nothing, against principle 4 | **P0** | Warn with names, and let the host choose |
 | D6 | The host can open any guest's personal link, so "hidden from host" rests on trust | Weakens the secret | P2 | Say so in the app |
 | D8 | The party test stops at 240 s and fails against a distant database | False alarms | P1 | Wait for the end of the auction, with a generous limit |

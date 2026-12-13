@@ -54,7 +54,7 @@ interface ViewRequest {
 export async function readView(codeRaw: string, { k, a, tv, have }: ViewRequest): Promise<EventView | Unchanged> {
   const code = codeRaw.toUpperCase();
   const store = getStore();
-  const now = Date.now();
+  let now = Date.now();
   let doc = await store.get(code);
   if (!doc) throw new GameError("No event with that code.", 404);
   let actor = resolveActor(doc, k, a);
@@ -66,6 +66,7 @@ export async function readView(codeRaw: string, { k, a, tv, have }: ViewRequest)
   if (me && !tv) await notePresence(code, me.id, now);
   if (needsTick || firstVisit) {
     const r = await store.update(code, (d) => {
+      now = Date.now();
       const changed = tick(d, now);
       const m = firstVisit ? d.participants.find((p) => p.id === actor.pid) : undefined;
       if (m) m.lastSeenAt = now;
@@ -86,9 +87,10 @@ export async function readView(codeRaw: string, { k, a, tv, have }: ViewRequest)
 export async function act(codeRaw: string, body: { k?: string; a?: string; action: ActionInput; tv?: boolean }) {
   const code = codeRaw.toUpperCase();
   const store = getStore();
-  const now = Date.now();
+  let now = Date.now();
   if (!body?.action?.type) throw new GameError("Missing action.");
   const { doc, result } = await store.update<Record<string, unknown> & ({ actor: Actor } | { refused: GameError })>(code, (d) => {
+    now = Date.now(); // this action may have waited for others, so its time starts when its turn does
     if (body.action.type === "join") {
       try {
         const r = joinEvent(d, body.action, now);

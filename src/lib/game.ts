@@ -588,7 +588,8 @@ export function placeBid(doc: EventDoc, pid: ID, amount: number, now = Date.now(
   const amt = Math.floor(amount);
   if (!Number.isFinite(amt) || amt < min) throw new GameError(`The next bid has to be at least ${min}.`);
   if (amt > balance(doc, pid)) throw new GameError(`You only have ${balance(doc, pid)} ${doc.settings.tokenName}.`);
-  lot.bids.push({ id: newId("b_"), pid, amount: amt, at: now });
+  // servers' clocks differ a little, and a bid must never bring the end of the lot forward
+  lot.bids.push({ id: newId("b_"), pid, amount: amt, at: Math.max(now, last?.at ?? now) });
 }
 
 export function undoLastBid(doc: EventDoc, now = Date.now()) {

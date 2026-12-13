@@ -150,6 +150,51 @@ for (let run = 0; run < 200; run++) {
   applyAction(doc, { admin: true }, { type: "updateSettings", settings: { partyDate: "2026-12-18T18:00:00.000Z" } }, 0);
   assert(doc.settings.partyDate === "2026-12-18T18:00:00.000Z", "the party date is saved");
 }
+// A10: however much people bid, the auction fits in 45 minutes, and pauses don't count
+for (const lots of [17, 35]) {
+  const { doc } = createEvent("Long", "Host", 0);
+  const admin = { admin: true };
+  applyAction(doc, admin, { type: "addPerson", names: Array.from({ length: lots - 1 }, (_, i) => `P${i}`).join(",") }, 0);
+  Object.assign(doc.settings, { groupLock: false, startTokens: 100_000 });
+  for (const p of doc.participants) applyAction(doc, admin, { type: "saveGift", broughtBy: p.id, title: "Mug" }, 0);
+  startAuction(doc, 0);
+  const PAUSE = 10 * 60_000;
+  let now = 0, longest = 0, wrongWinner = 0, early = 0;
+  while (doc.auction.status === "running" && now < 3 * 3_600_000) {
+    if (now === 600_000) {
+      applyAction(doc, admin, { type: "pauseAuction" }, now);
+      now += PAUSE;
+      applyAction(doc, admin, { type: "resumeAuction" }, now);
+    }
+    now += 2_000;
+    tick(doc, now);
+    const lot = doc.auction.current;
+    if (!lot || lot.settledAt) continue;
+    const gift = doc.gifts.find((g) => g.id === lot.giftId)!;
+    const top = lot.bids[lot.bids.length - 1];
+    const next = doc.participants.find((p) => p.id !== top?.pid && !bidBlock(doc, gift, p));
+    if (next) placeBid(doc, next.id, (top?.amount ?? 0) + 5, now);
+  }
+  for (const lot of doc.auction.history) {
+    const took = lot.settledAt! - lot.startedAt;
+    longest = Math.max(longest, took);
+    const contested = lot.bids.length > 1;
+    if (contested && Math.abs(took - ((45 * 60_000) / lots - 10_000)) > 1) early++;
+    if (lot.bids.length && doc.gifts.find((g) => g.id === lot.giftId)!.winnerId !== lot.bids[lot.bids.length - 1].pid) wrongWinner++;
+  }
+  assert(doc.auction.history.length === lots && doc.auction.history[0].bids.length > 10, "people kept bidding on the lots");
+  assert(now - PAUSE <= 45 * 60_000 + 4_000, `${lots} lots took ${((now - PAUSE) / 60_000).toFixed(1)} minutes`);
+  assert(early === 0, `a contested lot runs to its limit (${early} didn't, longest ${longest / 1000} s)`);
+  assert(wrongWinner === 0, "the top bid wins when the time runs out");
+}
+// A10: a lot nobody bids on keeps its normal length, even with a crowd of lots
+{
+  const { doc } = createEvent("Crowd", "Host", 0);
+  applyAction(doc, { admin: true }, { type: "addPerson", names: Array.from({ length: 149 }, (_, i) => `P${i}`).join(",") }, 0);
+  for (const p of doc.participants) applyAction(doc, { admin: true }, { type: "saveGift", broughtBy: p.id, title: "Mug" }, 0);
+  startAuction(doc, 0);
+  assert(lotTiming(doc, doc.auction.current!).endAt === 32_000, "a lot without bids still closes after 32 s");
+}
 // D5: a late bid never brings the end of the lot forward
 {
   const { doc } = createEvent("Late", "Host", 0);

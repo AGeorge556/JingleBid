@@ -153,7 +153,7 @@ Exclusions affect person draws only.
 | A7 | Host can pause, resume, undo a bid, sell now, skip, reset | Live |
 | A8 | Hints unlock over time; title and bringer appear when sold | Live |
 | A9 | Bids are timed in the order they are accepted | Live |
-| A10 | The whole auction fits in about 45 minutes, through a time limit per lot | New |
+| A10 | The whole auction fits in about 45 minutes, through a time limit per lot | Live |
 
 **Exact rules**
 
@@ -165,8 +165,10 @@ sold screen 10 s, a new hint every 8 s.
 - Coins are charged only when the lot is won.
 - At the end, leftover gifts are matched so the most people possible get one, at price 0.
 - The server owns the clock. Screens only draw it.
-- **New, A10:** limit per lot = 45 minutes / number of lots, minus the sold screen. With 29 gifts that is
-  about 83 s. The TV shows the limit coming, and the top bid wins when it runs out. Pauses don't count.
+- Limit per lot = 45 minutes / number of lots, minus the sold screen. With 17 gifts that is about 149 s,
+  with 29 about 83 s, with 35 about 67 s. The TV and phones show the last 30 s, and the top bid wins when it
+  runs out. Pauses don't count. A limit is never shorter than a lot without bids, so more than about 64 lots
+  take longer than 45 minutes.
 
 ### 5.8 TV
 | ID | Requirement | Status |

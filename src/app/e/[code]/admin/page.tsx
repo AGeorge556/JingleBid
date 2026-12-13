@@ -696,6 +696,7 @@ function AuctionTab({ v, ad, run, start, serverNow }: { v: EventView; ad: AdminE
         {a.status === "setup" && (
           <ul className="text-sm space-y-1 muted">
             <li>• Lots open for {v.settings.openingSecs}s, then “going once / twice / three times” every {v.settings.stepSecs}s. Any bid restarts the count.</li>
+            <li>• Every lot has a time limit, so the whole auction takes about 45 minutes at most, not counting pauses.</li>
             <li>• {v.settings.oneWinPerPerson ? "One gift per person, and the app keeps a gift for everyone." : "People can win more than one gift."}</li>
             {v.settings.drawMode === "group" && v.settings.groupLock && <li>• Only the matching group can bid on each lot.</li>}
             <li>• Everything runs by itself. You can pause for games and resume any time.</li>

@@ -53,6 +53,7 @@ export interface LiveLotView {
   base: number;
   step: number;
   endAt: number;
+  limitAt: number; // the top bid wins at this moment, even if bids keep coming
   settledAt?: number;
   outcome?: "sold" | "passed";
   nextAt?: number;
@@ -241,6 +242,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       base: t.base,
       step: t.step,
       endAt: a.current.settledAt ?? t.endAt,
+      limitAt: t.limitAt,
       settledAt: a.current.settledAt,
       outcome: a.current.outcome,
       nextAt: a.current.settledAt && s.autoAdvance ? a.current.settledAt + s.revealSecs * 1000 : undefined,

@@ -60,6 +60,15 @@ async function main() {
   ok(!JSON.stringify(pv).includes(a), "players can't see the host key");
   const tv = await get(`/api/e/${code}?tv=1`);
   ok(!JSON.stringify(tv).includes("Gift from"), "TV can't see gift titles before the sale");
+  // polling: a screen that is up to date gets a short answer, and being online is not a change to the event
+  const same = await get(`/api/e/${code}?k=${keys.Sara}&have=${pv.stamp}`);
+  ok(same.unchanged && same.now && !same.people, "an up-to-date screen isn't sent the event again");
+  const host1 = await get(`/api/e/${code}?a=${a}`);
+  ok(host1.version === pv.version, "opening a screen doesn't change the event");
+  ok(host1.admin.people.find((p: J) => p.name === "Sara").online, "the host sees who is online");
+  await P("Sara", { type: "addWish", title: "Fuzzy socks" });
+  const newer = await get(`/api/e/${code}?k=${keys.Sara}&have=${pv.stamp}`);
+  ok(newer.me?.wishlist.length === 2, "a screen that is behind gets the event");
   const gm = (await get(`/api/e/${code}?a=${a}`)).admin.games[0];
   r = await A({ type: "awardGame", gameId: gm.id, placings: [tv.people.find((p: J) => p.name === "Nour").id] });
   ok(r.status === 200, "game prize awarded");

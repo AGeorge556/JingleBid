@@ -209,9 +209,19 @@ sign-out. It gets no work before the party. Q16 decides its future.
 
 D1 to D5 were reproduced against the engine on 2026-12-12. D1, D2 and D3 were fixed on 2026-12-13 and have checks in `scripts/sim.ts`.
 
+D7 was fixed on 2026-12-13. Measured with `scripts/load.ts`: 35 phones, the host and a TV, a 90 KB event, local Postgres.
+
+| | Before, 1 server | After, 1 server | After, 3 servers |
+|---|---|---|---|
+| Database sends, before the auction | 3,741 MB/h | 4 MB/h | 7 MB/h |
+| Database sends, during the auction | 13,640 MB/h | 48 MB/h | 411 MB/h |
+| App sends to screens, during the auction, uncompressed | 6,205 MB/h | not measured | 2,966 MB/h |
+
+The old code would have used the whole 5 GB month in about 22 minutes of auction. The new code needs about
+0.35 GB for a night with a 45-minute auction, on 3 servers. Every extra server adds one read per change.
+
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
-| D7 | Every poll reads the whole event. Eight guests is already 14 to 20 KB, and phones poll about once a second during the auction. Neon Free suspends the database after 5 GB of transfer in a month | The party could stop mid-auction. Estimate: 21 screens at 18 KB each is about 1.4 GB an hour, and more with larger events | **P0** | Fetch the event only when its version changed; load-test. If the free plan still isn't enough, Andrew opens a Supabase account and we switch to it. Check Supabase's own limits first, and switch before the freeze, because events don't move by themselves |
 | D5 | A bid takes its time before it waits for the lock | In the test, a higher bid moved the closing time 2 s earlier | **P0** | Read the clock after taking the lock |
 | D4 | The auction starts with fewer gifts than people, with no warning | Someone gets nothing, against principle 4 | **P0** | Warn with names, and let the host choose |
 | D6 | The host can open any guest's personal link, so "hidden from host" rests on trust | Weakens the secret | P2 | Say so in the app |
@@ -223,6 +233,9 @@ D1 to D5 were reproduced against the engine on 2026-12-12. D1, D2 and D3 were fi
 - Next.js on Vercel. One JSON document per event in Postgres, changed inside a locked transaction.
 - Pure rules in `src/lib/game.ts`; writes in `actions.ts`; what each role sees in `view.ts`.
 - Screens poll: 0.8 s on the TV and during the auction, 4 s otherwise.
+- Each server keeps the last version of an event. The database sends the event only when it changed, and a
+  screen that is up to date gets a short "unchanged" answer.
+- Who is online lives in its own table (`jb_seen`), so an open screen doesn't count as a change to the event.
 - A JSON-file store runs the same app from a laptop with no database.
 - Live data is in Neon project `neon-green-garden`; local development uses a separate one.
 
@@ -236,7 +249,7 @@ D1 to D5 were reproduced against the engine on 2026-12-12. D1, D2 and D3 were fi
 | Engine | draws, rules, 200 simulated auctions | `npm test` |
 | Party | 8 bidders over HTTP, start to finish | `npm run e2e` (D8) |
 | Secrets | one check per "no" in section 6 | missing |
-| Load | 35 phones for a full auction, with transfer measured | missing |
+| Load | 35 phones for a full auction, with transfer measured | `scripts/load.ts` |
 | Screens | host, guest and TV in a real browser | missing |
 | Dress rehearsal | the real TV, the real Wi-Fi, 3 or more phones | before the party |
 

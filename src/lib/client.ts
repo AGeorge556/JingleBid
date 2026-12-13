@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EventView } from "./view";
+import type { EventView, Unchanged } from "./view";
 
 export const keyStore = {
   get(code: string, kind: "k" | "a"): string | null {
@@ -69,15 +69,18 @@ export function useEvent(code: string, opts: UseEventOpts) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflight = useRef(false);
   const latestVersion = useRef(0);
+  const stamp = useRef(""); // what we already have, so the server can answer "unchanged"
 
-  const accept = useCallback((v: EventView, sentAt: number) => {
+  const accept = useCallback((v: EventView | Unchanged, sentAt: number) => {
     const rtt = Date.now() - sentAt;
     const est = v.now + rtt / 2 - Date.now();
     // smooth the offset, but jump on first sample
     offset.current = latestVersion.current === 0 ? est : offset.current * 0.7 + est * 0.3;
-    latestVersion.current = Math.max(latestVersion.current, v.version);
-    setView(v);
     setError(null);
+    if ("unchanged" in v) return;
+    latestVersion.current = Math.max(latestVersion.current, v.version);
+    stamp.current = v.stamp;
+    setView(v);
   }, []);
 
   const qs = useCallback(() => {
@@ -93,11 +96,11 @@ export function useEvent(code: string, opts: UseEventOpts) {
     inflight.current = true;
     const sentAt = Date.now();
     try {
-      const r = await fetch(`/api/e/${code}?${qs()}`, { cache: "no-store" });
+      const r = await fetch(`/api/e/${code}?${qs()}&have=${stamp.current}`, { cache: "no-store" });
       const j = await r.json();
       setStatus(r.status);
       if (!r.ok) setError(j.error || "Couldn't load the event.");
-      else accept(j as EventView, sentAt);
+      else accept(j as EventView | Unchanged, sentAt);
     } catch {
       setError("Connection lost. Retrying…");
     } finally {

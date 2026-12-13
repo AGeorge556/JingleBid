@@ -1,5 +1,5 @@
 // Engine simulation: draw, gifts, tokens, a full auction with random bidders and a fake clock.
-import { createEvent, runDraw, startAuction, tick, placeBid, balance, bidBlock, lotPhase, GameError, drawPeople } from "../src/lib/game";
+import { createEvent, runDraw, startAuction, tick, placeBid, balance, bidBlock, GameError, drawPeople } from "../src/lib/game";
 import { applyAction, joinEvent } from "../src/lib/actions";
 import { buildView } from "../src/lib/view";
 
@@ -27,9 +27,16 @@ for (let run = 0; run < 200; run++) {
   applyAction(doc, actorA, { type: "award", pids: doc.participants.map((p) => p.id), amount: 50, reason: "Trivia" }, now);
   startAuction(doc, now);
   let iter = 0;
+  const viewer = doc.participants[run % doc.participants.length].id;
+  let shown: { stamp: string; view: string } | undefined;
   while (doc.auction.status === "running" && iter++ < 20000) {
     now += 700 + Math.floor(Math.random() * 1500);
-    tick(doc, now);
+    if (tick(doc, now)) doc.version++; // as the store does on every save
+    // a screen that keeps its view because the stamp is the same must not be missing anything
+    const { now: at, stamp, ...rest } = buildView(doc, "player", viewer, now);
+    const view = JSON.stringify(rest);
+    assert(at === now && (shown?.stamp !== stamp || shown.view === view), "the same stamp means the same view");
+    shown = { stamp, view };
     const lot = doc.auction.current;
     if (!lot || lot.settledAt) continue;
     if (Math.random() < 0.35) {
@@ -39,7 +46,7 @@ for (let run = 0; run < 200; run++) {
       const p = bidders[Math.floor(Math.random() * bidders.length)];
       const last = lot.bids[lot.bids.length - 1];
       const amt = (last ? last.amount : 0) + 5 + Math.floor(Math.random() * 20);
-      try { placeBid(doc, p.id, amt, now); } catch (e) { if (!(e instanceof GameError)) throw e; }
+      try { placeBid(doc, p.id, amt, now); doc.version++; } catch (e) { if (!(e instanceof GameError)) throw e; }
     }
   }
   for (let i = 0; i < 10; i++) { now += 5000; tick(doc, now); }

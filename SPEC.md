@@ -241,7 +241,8 @@ adds the trip to the server: a bid was answered in 0.43 s at p95. So M4 is close
 Three such runs together, with their setup, made the development database send 77 MB.
 
 A full auction, 13 December, on 3 local servers: 35 phones, 35 lots and 869 bids took 39.6 minutes. Everyone got a gift,
-nothing failed, and the database sent 239 MB.
+nothing failed, and the database sent 239 MB. That was before trading. The same test with trading took 43.9 minutes:
+563 bids, 184 trades, everyone got one gift, nothing failed, and the database sent 291 MB.
 
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|

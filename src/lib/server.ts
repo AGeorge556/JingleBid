@@ -1,7 +1,7 @@
 import { getStore, storeKind } from "./store";
 import { GameError, tick } from "./game";
 import { applyAction, joinEvent, type ActionInput, type Actor } from "./actions";
-import { buildView, viewStamp, type EventView, type Role, type Unchanged } from "./view";
+import { bidBlocks, buildView, viewStamp, type EventView, type Role, type Unchanged } from "./view";
 import type { EventDoc } from "./types";
 
 export function errorResponse(e: unknown) {
@@ -51,6 +51,15 @@ interface ViewRequest {
   have: string | null; // the stamp of the view the screen already shows
 }
 
+// The store hands every screen the same document until it changes, so this is worked out once per change.
+const blocksByDoc = new WeakMap<EventDoc, ReturnType<typeof bidBlocks>>();
+
+function sharedBlocks(doc: EventDoc) {
+  let blocks = blocksByDoc.get(doc);
+  if (!blocks) blocksByDoc.set(doc, (blocks = bidBlocks(doc)));
+  return blocks;
+}
+
 export async function readView(codeRaw: string, { k, a, tv, have }: ViewRequest): Promise<EventView | Unchanged> {
   const code = codeRaw.toUpperCase();
   const store = getStore();
@@ -78,7 +87,7 @@ export async function readView(codeRaw: string, { k, a, tv, have }: ViewRequest)
   const role = roleOf(actor, tv);
   // the host's view also shows who is online, which the stamp doesn't cover
   if (role !== "admin" && have === viewStamp(doc, role, actor.pid, now)) return { now, unchanged: true };
-  const view = buildView(doc, role, actor.pid, now);
+  const view = buildView(doc, role, actor.pid, now, sharedBlocks(doc));
   if (view.admin) view.admin.storage = storeKind();
   await addPresence(view, now);
   return view;

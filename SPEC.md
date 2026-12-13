@@ -223,17 +223,23 @@ D7 was fixed on 2026-12-13. Measured with `scripts/load.ts`: 35 phones, the host
 The old code would have used the whole 5 GB month in about 22 minutes of auction. The new code needs about
 0.35 GB for a night with a 45-minute auction, on 3 servers. Every extra server adds one read per change.
 
+Speed on real Vercel servers, 13 December, from a PC in Egypt: 35 phones, the host and a TV for 5 minutes of auction, 148 bids.
+A bid showed on the TV in 0.77 s at p95 (M4 asks for under 1 s) and nothing failed. Before the bid check was shared
+between screens and the TV polled twice as often, it took 1.73 s (on a busier PC).
+
+A full auction, 13 December, on 3 local servers: 35 phones, 35 lots and 869 bids took 39.6 minutes. Everyone got a gift,
+nothing failed, and the database sent 239 MB.
+
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
 | D6 | The host can open any guest's personal link, so "hidden from host" rests on trust | Weakens the secret | P2 | Say so in the app |
-| D8 | The party test stops at 240 s and fails against a distant database | False alarms | P1 | Wait for the end of the auction, with a generous limit |
 | D9 | Tests don't run automatically on a pull request | A break can reach production | P1 | Run build, lint and engine tests on every PR |
 
 ## 9. How it is built
 
 - Next.js on Vercel. One JSON document per event in Postgres, changed inside a locked transaction.
 - Pure rules in `src/lib/game.ts`; writes in `actions.ts`; what each role sees in `view.ts`.
-- Screens poll: 0.8 s on the TV and during the auction, 4 s otherwise.
+- During the auction the TV polls every 0.4 s and phones every 0.8 s. Otherwise it's 0.8 s and 4 s.
 - Each server keeps the last version of an event. The database sends the event only when it changed, and a
   screen that is up to date gets a short "unchanged" answer.
 - Who is online lives in its own table (`jb_seen`), so an open screen doesn't count as a change to the event.
@@ -248,7 +254,7 @@ The old code would have used the whole 5 GB month in about 22 minutes of auction
 | Level | What | Today |
 |---|---|---|
 | Engine | draws, rules, 200 simulated auctions | `npm test` |
-| Party | 8 bidders over HTTP, start to finish | `npm run e2e` (D8) |
+| Party | 8 bidders over HTTP, start to finish | `npm run e2e` |
 | Secrets | one check per "no" in section 6 | `npm test` |
 | Load | 35 phones for a full auction, with transfer measured | `scripts/load.ts` |
 | Screens | host, guest and TV in a real browser | missing |
@@ -317,5 +323,6 @@ None of these blocks R1. The default is what I build if there is no answer.
 | 2026-12-13 | Guests add themselves and draw their own label, so they can start shopping at once | Andrew |
 | 2026-12-13 | Budget 500 EGP; 7 boys and 10 girls so far, and more can join | Andrew |
 | 2026-12-13 | New guests must pick a PIN | Claude |
+| 2026-12-13 | Stay on Neon. The night needs under 1 GB of its 5 GB a month, and Supabase's free plan also stops at 5 GB | Claude |
 | 2026-12-13 | After the bidding, don't say what the gift is | Andrew |
 | 2026-12-13 | Read as: no screen shows it, including the winner's phone, the final list and the host page. Who brought it still appears | Claude |

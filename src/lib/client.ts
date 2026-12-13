@@ -110,7 +110,8 @@ export function useEvent(code: string, opts: UseEventOpts) {
 
   const enabled = opts.enabled !== false;
   const live = view && (view.auction.status === "running" || view.auction.status === "finale" || view.tvScene === "reveal");
-  const interval = !enabled ? 0 : opts.tv || live ? 800 : 4000;
+  // the room watches the TV, so it hears about a bid first; it's one screen, so that costs little
+  const interval = !enabled ? 0 : opts.tv ? (live ? 400 : 800) : live ? 800 : 4000;
 
   useEffect(() => {
     if (!enabled) return;

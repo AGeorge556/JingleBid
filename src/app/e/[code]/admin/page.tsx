@@ -664,7 +664,7 @@ function AuctionTab({ v, ad, run, start, serverNow }: { v: EventView; ad: AdminE
           a.status === "setup" ? (
             <button className="btn btn-primary" disabled={!a.total} onClick={start}>▶ Start auction</button>
           ) : a.status === "running" ? (
-            <button className="btn btn-ghost" onClick={() => run({ type: "pauseAuction", note })}>⏸ Pause</button>
+            <button className="btn btn-ghost" onClick={() => run({ type: "pauseAuction", note })}>⏸ Pause bidding</button>
           ) : a.status === "paused" ? (
             <button className="btn btn-gold" onClick={() => run({ type: "resumeAuction" })}>▶ Resume</button>
           ) : null
@@ -689,13 +689,14 @@ function AuctionTab({ v, ad, run, start, serverNow }: { v: EventView; ad: AdminE
               {!lot.settledAt && <button className="btn btn-ghost btn-sm" disabled={!lot.bids.length} onClick={() => run({ type: "undoBid" }, "Last bid removed")}>↩ Undo last bid</button>}
               {!lot.settledAt && <button className="btn btn-ghost btn-sm" disabled={!lot.bids.length} onClick={() => run({ type: "sellNow" })}>🔨 Sell now</button>}
               {!lot.settledAt && <button className="btn btn-ghost btn-sm" onClick={() => confirm("Skip this lot? It goes to Santa's choice at the end.") && run({ type: "skipLot" })}>⏭ Skip lot</button>}
-              {lot.settledAt && <button className="btn btn-gold btn-sm" onClick={() => run({ type: "nextLot" })}>Next lot now</button>}
+              {lot.settledAt && <button className="btn btn-gold btn-sm" onClick={() => run({ type: "nextLot" })}>{lot.trade ? "⏭ Skip trade window" : "Next lot now"}</button>}
             </div>
           </div>
         )}
         {a.status === "setup" && (
           <ul className="text-sm space-y-1 muted">
             <li>• Lots open for {v.settings.openingSecs}s, then “going once / twice / three times” every {v.settings.stepSecs}s. Any bid restarts the count.</li>
+            {v.settings.oneWinPerPerson && <li>• After a sale there are 30 seconds to trade: a winner offers their gift, and someone without one takes it for the same coins.</li>}
             <li>• Every lot has a time limit, so the whole auction takes about 45 minutes at most, not counting pauses.</li>
             <li>• {v.settings.oneWinPerPerson ? "One gift per person, and the app keeps a gift for everyone." : "People can win more than one gift."}</li>
             {v.settings.drawMode === "group" && v.settings.groupLock && <li>• Only the matching group can bid on each lot.</li>}

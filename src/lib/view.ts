@@ -1,7 +1,7 @@
 // What each screen is allowed to see. Secrets (who drew whom, what is inside each
 // gift, PINs, keys) never leave the server unless the viewer is entitled to them.
-import type { EventDoc, Gift, ID, Participant, Settings, Group, FeedItem, Rules, Game, LedgerEntry, Profile } from "./types";
-import { balance, bidBlock, type BidBlock, BLOCK_TEXT, lotTiming, nextMinBid, unlockedHints, findP, checkDrawFeasible } from "./game";
+import type { EventDoc, Gift, ID, Participant, Settings, Group, FeedItem, Rules, Game, LedgerEntry, Profile, Trade } from "./types";
+import { balance, bidBlock, type BidBlock, BLOCK_TEXT, canOffer, lotTiming, tradeBlock, tradeWindow, nextMinBid, unlockedHints, findP, checkDrawFeasible } from "./game";
 
 export type Role = "tv" | "player" | "admin";
 
@@ -53,6 +53,7 @@ export interface LiveLotView {
   settledAt?: number;
   outcome?: "sold" | "passed";
   nextAt?: number;
+  trade?: { opensAt: number; until: number; offers: { gift: LotGiftView; ownerId: ID }[]; trades: Trade[] };
   bids: { id: ID; pid: ID; amount: number; at: number }[];
   minBid: number;
   eligibleCount: number;
@@ -111,6 +112,7 @@ export interface MeView {
   bidBlock?: string;
   ledger: LedgerEntry[];
   won?: LotGiftView;
+  trade?: { canOffer: boolean; offered: boolean; blocks: Record<ID, string> }; // blocks: offered gift -> why I can't take it
 }
 
 /** Sent instead of the view when the screen already has the latest one. */
@@ -204,8 +206,8 @@ export function viewStamp(doc: EventDoc, role: Role, pid: ID | undefined, now: n
   return [doc.version, gift ? unlockedHints(doc, gift, lot, now).length : 0, role, pid ?? ""].join(".");
 }
 
-/** Who can't bid on the current lot, and why. The slowest part of a view, and the same for every screen. */
-export function bidBlocks(doc: EventDoc): Map<ID, BidBlock> {
+/** Who can't bid on the current lot, and why. */
+function bidBlocks(doc: EventDoc): Map<ID, BidBlock> {
   const gift = doc.gifts.find((g) => g.id === doc.auction.current?.giftId);
   const blocks = new Map<ID, BidBlock>();
   if (!gift) return blocks;
@@ -216,7 +218,19 @@ export function bidBlocks(doc: EventDoc): Map<ID, BidBlock> {
   return blocks;
 }
 
-export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = Date.now(), blocks = bidBlocks(doc)): EventView {
+/** The slow parts of a view, the same for every screen: who can't bid, whose gift can be traded, and who can't take an offer. */
+export function auctionFacts(doc: EventDoc) {
+  const lot = doc.auction.current;
+  const offers = (lot?.offers ?? []).map((id) => doc.gifts.find((g) => g.id === id)!);
+  return {
+    blocks: bidBlocks(doc),
+    tradable: new Set(lot?.tradeUntil ? doc.gifts.filter((g) => canOffer(doc, g)).map((g) => g.id) : []),
+    takeBlocks: new Map(offers.map((g) => [g.id, new Map(doc.participants.map((p) => [p.id, tradeBlock(doc, g, p)]))])),
+  };
+}
+
+export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = Date.now(), facts = auctionFacts(doc)): EventView {
+  const { blocks, tradable, takeBlocks } = facts;
   const s = doc.settings;
   const winners = new Map(doc.gifts.filter((g) => g.winnerId).map((g) => [g.winnerId!, g.number]));
   const people: PersonView[] = doc.participants.map((p) => ({
@@ -241,6 +255,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
   if (a.current) {
     const gift = doc.gifts.find((g) => g.id === a.current!.giftId)!;
     const t = lotTiming(doc, a.current);
+    const window = tradeWindow(doc, a.current);
     lot = {
       gift: lotGiftView(doc, gift, now),
       startedAt: a.current.startedAt,
@@ -250,7 +265,12 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       limitAt: t.limitAt,
       settledAt: a.current.settledAt,
       outcome: a.current.outcome,
-      nextAt: a.current.settledAt && s.autoAdvance ? a.current.settledAt + s.revealSecs * 1000 : undefined,
+      nextAt: a.current.settledAt && s.autoAdvance ? (window?.until ?? a.current.settledAt + s.revealSecs * 1000) : undefined,
+      trade: window && {
+        ...window,
+        offers: (a.current.offers ?? []).map((id) => doc.gifts.find((g) => g.id === id)!).map((g) => ({ gift: lotGiftView(doc, g, now), ownerId: g.winnerId! })),
+        trades: a.current.trades ?? [],
+      },
       bids: a.current.bids.slice(-30).map((b) => ({ id: b.id, pid: b.pid, amount: b.amount, at: b.at })),
       minBid: nextMinBid(doc, a.current),
       eligibleCount: doc.participants.length - blocks.size,
@@ -349,6 +369,13 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       block = b ? BLOCK_TEXT[b] : undefined;
     }
     const wonGift = doc.gifts.find((g) => g.winnerId === p.id);
+    const trade = a.current?.tradeUntil
+      ? {
+          canOffer: !!wonGift && tradable.has(wonGift.id),
+          offered: !!wonGift && !!a.current.offers?.includes(wonGift.id),
+          blocks: Object.fromEntries([...takeBlocks].flatMap(([id, why]) => (why.get(p.id) ? [[id, why.get(p.id)!]] : []))),
+        }
+      : undefined;
     view.me = {
       id: p.id,
       name: p.name,
@@ -368,6 +395,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       bidBlock: block,
       ledger: doc.ledger.filter((e) => e.pid === p.id).slice(-50),
       won: wonGift ? lotGiftView(doc, wonGift, now) : undefined,
+      trade,
     };
   }
 

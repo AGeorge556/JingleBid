@@ -77,7 +77,7 @@ async function main() {
   ok(r.status === 200 && r.view.auction.status === "running", "auction starts");
   // concurrent random bidders
   const players = Object.keys(keys);
-  let bids = 0, refused = 0;
+  let bids = 0, refused = 0, offers = 0, trades = 0, skips = 0;
   const t0 = Date.now();
   let done = false;
   const bidder = async (n: string) => {
@@ -85,6 +85,14 @@ async function main() {
       await sleep(300 + Math.random() * 900);
       const v = await get(`/api/e/${code}?k=${keys[n]}`);
       if (v.auction.status === "done") { done = true; return; }
+      const trade = v.auction.lot?.trade;
+      if (trade && v.now >= trade.opensAt && v.now < trade.until) {
+        const wanted = trade.offers.find((o: J) => !v.me.trade.blocks[o.gift.id]);
+        if (v.me.trade.canOffer && !v.me.trade.offered && Math.random() < 0.3) {
+          if ((await P(n, { type: "offerGift", on: true })).status === 200) offers++;
+        } else if (!v.me.won && wanted && (await P(n, { type: "takeGift", giftId: wanted.gift.id })).status === 200) trades++;
+        continue;
+      }
       if (!v.me.canBid || !v.auction.lot || v.auction.lot.settledAt) continue;
       if (Math.random() < 0.5) continue;
       const amt = v.auction.lot.minBid + (Math.random() < 0.3 ? 5 : 0);
@@ -93,15 +101,18 @@ async function main() {
       if (b.status === 200) bids++; else refused++;
     }
   };
-  const tvPoll = (async () => { while (!done) { await sleep(800); const v = await get(`/api/e/${code}?tv=1`); if (v.auction.status === "done") done = true; if (Date.now() - t0 > 15 * 60_000) { done = true; } } })();
+  const tvPoll = (async () => { while (!done) { await sleep(800); const v = await get(`/api/e/${code}?tv=1`); if (v.auction.status === "done") done = true; const t = v.auction.lot?.trade; if (t && v.now > t.opensAt + 12_000 && v.auction.done % 2 && (await A({ type: "nextLot" })).status === 200) skips++; if (Date.now() - t0 > 15 * 60_000) { done = true; } } })();
   await Promise.all([...players.map(bidder), tvPoll]);
   const fin = await get(`/api/e/${code}?a=${a}`);
-  console.log(`auction ran ${(Date.now() - t0) / 1000}s, ${bids} bids accepted, ${refused} refused (races/rules)`);
+  console.log(`auction ran ${(Date.now() - t0) / 1000}s, ${bids} bids accepted, ${refused} refused (races/rules), ${offers} gifts offered, ${trades} traded, ${skips} trade windows skipped`);
   ok(fin.auction.status === "done", "auction finished by itself");
   const winners = fin.auction.sold.map((g: J) => g.winnerId);
   ok(fin.auction.sold.length === players.length, `every gift handed out (${fin.auction.sold.length}/${players.length})`);
   ok(new Set(winners).size === winners.length, "one gift per person");
   ok(fin.people.every((p: J) => p.tokens >= 0), "no negative balances");
+  ok(trades > 0 && skips > 0, "gifts were traded and the host skipped windows");
+  const sum = (xs: number[]) => xs.reduce((x, y) => x + y, 0);
+  ok(sum(fin.people.map((p: J) => p.tokens)) === players.length * 100 + gm.prizes[0] - sum(fin.auction.sold.map((g: J) => g.price)), "trades neither make nor lose coins");
   ok(fin.people.every((p: J) => p.wonGiftNumber), "everyone has a gift number");
   const gifts = fin.admin.gifts;
   const own = fin.auction.sold.filter((g: J) => { const raw = gifts.find((x: J) => x.id === g.id); return raw?.broughtBy && raw.broughtBy === g.winnerId; });

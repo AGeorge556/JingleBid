@@ -21,7 +21,7 @@ if (BASES.some((b) => b.includes("jingle-bid.vercel.app"))) throw new Error("Ref
 const PEOPLE = Number(opt.people), IDLE = Number(opt.idle), AUCTION = Number(opt.auction);
 type J = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-let dbBytes = 0, httpBytes = 0, requests = 0, errors = 0;
+let trades = 0, dbBytes = 0, httpBytes = 0, requests = 0, errors = 0;
 if (opt.db)
   net
     .createServer((app) => {
@@ -87,7 +87,7 @@ async function main() {
       const t = Date.now();
       const reply = await call(`${path}&have=${last?.stamp ?? ""}`).catch((e) => { errors++; console.log("ERROR", String(e)); return null; });
       pollMs.push(Date.now() - t);
-      const v = reply?.unchanged ? last : (last = reply);
+      const v = reply?.unchanged ? { ...last, now: reply.now } : (last = reply);
       if (v?.auction) await onView?.(v);
       await sleep(tv ? (live ? 400 : 800) : live ? 800 : 4000);
     }
@@ -102,6 +102,13 @@ async function main() {
     ...keys.map((k, i) =>
       screen(`${url}?k=${k}`, false, async (v) => {
         const lot = v.auction.lot;
+        const trade = lot?.trade;
+        if (trade && v.now >= trade.opensAt && v.now < trade.until) {
+          const wanted = trade.offers.find((o: J) => !v.me.trade.blocks[o.gift.id]);
+          if (v.me.trade.canOffer && !v.me.trade.offered && Math.random() < 0.01) await as(i, { type: "offerGift", on: true });
+          else if (!v.me.won && wanted && Math.random() < 0.1 && (await as(i, { type: "takeGift", giftId: wanted.gift.id })).status === 200) trades++;
+          return;
+        }
         if (!live || !v.me.canBid || !lot || lot.settledAt || lot.minBid > v.me.tokens || Math.random() > 0.04) return;
         const t = Date.now();
         await as(i, { type: "bid", amount: lot.minBid });
@@ -128,12 +135,12 @@ async function main() {
   await measure("auction", AUCTION);
   stop = true;
   await Promise.all(screens);
-  console.log(`bids ${bidMs.length}, bid answered p95 ${p95(bidMs)} ms, bid to TV p95 ${p95(bidToTvMs)} ms, server errors ${errors}, this computer's own delay p95 ${Math.round(ownDelay.percentile(95) / 1e6)} ms`);
+  console.log(`bids ${bidMs.length}, trades ${trades}, bid answered p95 ${p95(bidMs)} ms, bid to TV p95 ${p95(bidToTvMs)} ms, server errors ${errors}, this computer's own delay p95 ${Math.round(ownDelay.percentile(95) / 1e6)} ms`);
   let ok = errors === 0;
   if (AUCTION === 0) {
     const winners = new Set(final.auction.sold.map((g: J) => g.winnerId));
     console.log(`finished: ${winners.size} of ${PEOPLE} people have a gift`);
-    ok = ok && winners.size === PEOPLE && final.people.every((p: J) => p.tokens >= 0);
+    ok = ok && trades > 0 && winners.size === PEOPLE && final.people.every((p: J) => p.tokens >= 0);
   }
   console.log(ok ? "LOAD TEST PASSED" : "LOAD TEST FAILED");
   process.exit(ok ? 0 : 1);

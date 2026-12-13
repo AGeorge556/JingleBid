@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useEvent, useKeys, useTicker, countdownParts, fmtTime } from "@/lib/client";
 import type { EventView, MeView, PersonView, WishView } from "@/lib/view";
 import { Avatar, Coins, Empty, Field, Logo, Modal, Snow, useToast } from "@/components/ui";
-import { lastCall, lotClock, PHASE_LABEL } from "@/components/lot";
+import { lastCall, lotClock, tradeSecsLeft, PHASE_LABEL } from "@/components/lot";
 import { IdeasTab } from "@/components/ideas";
 
 type Act = ReturnType<typeof useEvent>["act"];
@@ -123,6 +123,7 @@ function PlayerApp({ v, me, act, serverNow, toast, isHost, conn }: { v: EventVie
     ...(mailOn ? ([["mail", "✉️", "Mail"]] as [Tab, string, string][]) : []),
   ];
   const live = v.auction.status === "running";
+  const takeable = live && !me.won ? v.auction.lot?.trade?.offers.find((o) => !me.trade?.blocks[o.gift.id]) : undefined;
   return (
     <main className="flex-1 flex flex-col">
       <header className="sticky top-0 z-20 bg-pine-950/85 backdrop-blur border-b border-white/5">
@@ -145,6 +146,9 @@ function PlayerApp({ v, me, act, serverNow, toast, isHost, conn }: { v: EventVie
         {tab === "gift" && <GiftTab v={v} me={me} run={run} />}
         {tab === "mail" && <MailTab v={v} me={me} run={run} />}
       </div>
+      {takeable && tab !== "auction" && (
+        <button className="btn btn-gold fixed bottom-20 inset-x-4 z-30 max-w-xl mx-auto" onClick={() => setTab("auction")}>Lot #{takeable.gift.number} is up for trade. Take a look!</button>
+      )}
       <nav className="fixed bottom-0 inset-x-0 z-30 bg-pine-950/95 backdrop-blur border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
         <div className="max-w-xl mx-auto grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
           {tabs.map(([id, icon, label]) => (
@@ -444,6 +448,7 @@ function AuctionTab({ v, me, run, serverNow }: { v: EventView; me: MeView; run: 
   const now = serverNow();
   const c = lotClock(lot, now);
   const secsLeft = lastCall(lot, now);
+  const tradeLeft = tradeSecsLeft(lot, now);
   const top = lot.bids[lot.bids.length - 1];
   const iAmTop = top?.pid === me.id;
   const group = v.groups.find((g) => g.id === lot.gift.forGroupId);
@@ -462,6 +467,7 @@ function AuctionTab({ v, me, run, serverNow }: { v: EventView; me: MeView; run: 
   return (
     <div className="space-y-4">
       <div className="text-center text-sm muted">Lot {a.done + (lot.settledAt ? 0 : 1)} of {a.total}</div>
+      {tradeLeft && <TradeCard key={lot.gift.id} v={v} me={me} run={run} secsLeft={tradeLeft} />}
       <div className={`card p-5 text-center ${iAmTop ? "border-gold-400/70" : ""}`}>
         <div className="flex items-center justify-center gap-2">
           <span className="font-display text-5xl font-bold">#{lot.gift.number}</span>
@@ -537,6 +543,65 @@ function AuctionTab({ v, me, run, serverNow }: { v: EventView; me: MeView; run: 
         </div>
       )}
       <SoldList v={v} />
+    </div>
+  );
+}
+
+function TradeCard({ v, me, run, secsLeft }: { v: EventView; me: MeView; run: Run; secsLeft: number }) {
+  const [keeping, setKeeping] = useState(false);
+  const [sending, setSending] = useState(false);
+  const coins = v.settings.tokenName;
+  const offers = v.auction.lot?.trade?.offers ?? [];
+  const send = async (action: Parameters<Run>[0], okMsg?: string) => {
+    setSending(true);
+    await run(action, okMsg);
+    setSending(false);
+  };
+  return (
+    <div className="card p-5 border-gold-400/70">
+      <div className="flex items-center justify-between gap-3">
+        <div className="font-display text-xl font-bold">Trade window</div>
+        <div className="font-display text-2xl font-bold text-gold-300 tabular-nums">{secsLeft}s</div>
+      </div>
+      {me.won ? (
+        me.trade?.offered ? (
+          <>
+            <p className="mt-2">Lot #{me.won.number} is up for trade. If someone takes it, you get {me.won.price} {coins} back and can bid again.</p>
+            <button className="btn btn-ghost w-full mt-3" disabled={sending} onClick={() => send({ type: "offerGift", on: false }, "It's still yours")}>Keep it after all</button>
+          </>
+        ) : !me.trade?.canOffer ? (
+          <p className="muted mt-2">Your gift can&apos;t be traded now: too few lots are left, or nobody can take it.</p>
+        ) : keeping ? (
+          <p className="muted mt-2">You&apos;re keeping lot #{me.won.number}.</p>
+        ) : (
+          <>
+            <p className="mt-2">You have lot #{me.won.number}. Happy with it?</p>
+            <div className="grid grid-cols-2 gap-2 mt-3">
+              <button className="btn btn-ghost" disabled={sending} onClick={() => setKeeping(true)}>Keep it</button>
+              <button className="btn btn-gold" disabled={sending} onClick={() => send({ type: "offerGift", on: true }, "It's up for trade")}>Trade it</button>
+            </div>
+          </>
+        )
+      ) : (
+        <>
+          {!offers.length && <p className="muted mt-2">If a winner doesn&apos;t want their gift, it shows up here. The first to tap takes it.</p>}
+          <ul className="space-y-2 mt-2">
+            {offers.map(({ gift, ownerId }) => {
+              const block = me.trade?.blocks[gift.id];
+              return (
+                <li key={gift.id} className="card-soft p-3 flex items-center gap-3">
+                  <span className="font-display text-2xl font-bold">#{gift.number}</span>
+                  <div className="flex-1 min-w-0 text-sm">
+                    <div className="truncate">from {v.people.find((p) => p.id === ownerId)?.name}</div>
+                    {block && <div className="muted">{block}</div>}
+                  </div>
+                  {!block && <button className="btn btn-gold" disabled={sending} onClick={() => send({ type: "takeGift", giftId: gift.id }, `Lot #${gift.number} is yours!`)}>Take it for {gift.price}</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

@@ -21,6 +21,12 @@ export function lastCall(lot: LiveLotView, now: number): number | undefined {
   return Math.ceil(left / 1000);
 }
 
+/** Seconds left to trade, or undefined when the trade window isn't open. */
+export function tradeSecsLeft(lot: LiveLotView, now: number): number | undefined {
+  const t = lot.trade;
+  return t && now >= t.opensAt && now < t.until ? Math.ceil((t.until - now) / 1000) : undefined;
+}
+
 export function lotClock(lot: LiveLotView, now: number) {
   if (lot.settledAt) {
     return {

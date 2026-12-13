@@ -2,11 +2,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createEvent, runDraw, startAuction, tick, placeBid, balance, bidBlock, lotTiming, GameError, drawPeople } from "../src/lib/game";
+import { createEvent, runDraw, startAuction, tick, placeBid, balance, bidBlock, lotTiming, offerGift, takeGift, GameError, drawPeople } from "../src/lib/game";
 import { applyAction, joinEvent } from "../src/lib/actions";
 import { buildView } from "../src/lib/view";
 
-let fails = 0;
+let fails = 0, simTrades = 0;
 const assert = (c: unknown, m: string) => { if (!c) { fails++; console.log("FAIL:", m); } };
 
 for (let run = 0; run < 200; run++) {
@@ -43,6 +43,15 @@ for (let run = 0; run < 200; run++) {
       shown = { stamp, view };
     }
     const lot = doc.auction.current;
+    if (lot?.tradeUntil) {
+      // half the owners offer now and then, and anyone may grab; refusals are part of the game
+      const p = doc.participants[Math.floor(Math.random() * doc.participants.length)];
+      try {
+        if (doc.gifts.some((g) => g.winnerId === p.id)) offerGift(doc, p.id, Math.random() < 0.8, now);
+        else if (lot.offers?.length) { takeGift(doc, p.id, lot.offers[0], now); simTrades++; }
+        doc.version++;
+      } catch (e) { if (!(e instanceof GameError)) throw e; }
+    }
     if (!lot || lot.settledAt) continue;
     if (Math.random() < 0.35) {
       const gift = doc.gifts.find((g) => g.id === lot.giftId)!;
@@ -181,7 +190,7 @@ for (const lots of [17, 35]) {
     const took = lot.settledAt! - lot.startedAt;
     longest = Math.max(longest, took);
     const contested = lot.bids.length > 1;
-    if (contested && Math.abs(took - ((45 * 60_000) / lots - 10_000)) > 1) early++;
+    if (contested && Math.abs(took - ((45 * 60_000) / lots - 40_000)) > 1) early++;
     if (lot.bids.length && doc.gifts.find((g) => g.id === lot.giftId)!.winnerId !== lot.bids[lot.bids.length - 1].pid) wrongWinner++;
   }
   assert(doc.auction.history.length === lots && doc.auction.history[0].bids.length > 10, "people kept bidding on the lots");
@@ -196,6 +205,78 @@ for (const lots of [17, 35]) {
   for (const p of doc.participants) applyAction(doc, { admin: true }, { type: "saveGift", broughtBy: p.id, title: "Mug" }, 0);
   startAuction(doc, 0);
   assert(lotTiming(doc, doc.auction.current!).endAt === 32_000, "a lot without bids still closes after 32 s");
+}
+assert(simTrades > 50, `the simulated auctions include trades (${simTrades})`);
+// Trading: the rules, one by one
+{
+  // 3 guys and 3 girls; every gift is for the other side, so nobody's own gift gets in the way
+  const setup = () => {
+    const { doc, host } = createEvent("Trade", "G0", 0);
+    const [guys, girls] = doc.groups;
+    host.groupId = guys.id;
+    for (const [name, groupId] of [["G1", guys.id], ["G2", guys.id], ["B0", girls.id], ["B1", girls.id], ["B2", girls.id]]) joinEvent(doc, { type: "join", name, pin: "1234", groupId }, 0);
+    const p = (name: string) => doc.participants.find((x) => x.name === name)!;
+    for (const x of doc.participants) applyAction(doc, { admin: false, pid: x.id }, { type: "saveGift", title: `From ${x.name}` }, 0);
+    for (const g of doc.gifts) g.forGroupId = g.broughtBy === host.id || g.broughtBy === p("G1").id || g.broughtBy === p("G2").id ? girls.id : guys.id;
+    const from = (name: string) => doc.gifts.find((g) => g.broughtBy === p(name).id)!;
+    applyAction(doc, { admin: true }, { type: "setOrder", order: ["B0", "G0", "B1", "G1", "B2", "G2"].map((n) => from(n).id) }, 0);
+    startAuction(doc, 0);
+    return { doc, p, from };
+  };
+  const refusal = (f: () => void) => { try { f(); return ""; } catch (e) { if (!(e instanceof GameError)) throw e; return e.message; } };
+  const sell = (doc: ReturnType<typeof setup>["doc"], pid: string, amount: number) => {
+    const at = Math.max(doc.auction.current!.startedAt, 0) + 1_000;
+    placeBid(doc, pid, amount, at);
+    const end = lotTiming(doc, doc.auction.current!).endAt;
+    tick(doc, end);
+    return end; // the sale; trading opens 10 s later and lasts 30 s
+  };
+  const { doc, p, from } = setup();
+  const sold = sell(doc, p("G0").id, 40);
+  const lot1 = from("B0");
+  assert(refusal(() => offerGift(doc, p("G0").id, true, sold + 9_999)).startsWith("Trading is closed"), "no trading before the window");
+  offerGift(doc, p("G0").id, true, sold + 10_000);
+  assert(buildView(doc, "tv", undefined, sold + 10_000).auction.lot!.trade!.offers[0].gift.number === lot1.number, "the TV shows the offer");
+  assert(refusal(() => takeGift(doc, p("B1").id, lot1.id, sold + 11_000)) === "This lot is for another group.", "the other group can't take it");
+  applyAction(doc, { admin: true }, { type: "award", pid: p("G1").id, amount: -70, reason: "Test" }, sold + 11_000);
+  assert(refusal(() => takeGift(doc, p("G1").id, lot1.id, sold + 11_000)).startsWith("This one costs 40"), "the taker needs the coins");
+  offerGift(doc, p("G0").id, false, sold + 12_000);
+  assert(refusal(() => takeGift(doc, p("G2").id, lot1.id, sold + 12_000)).startsWith("Too late"), "an offer can be taken back");
+  offerGift(doc, p("G0").id, true, sold + 13_000);
+  // pausing freezes the window
+  applyAction(doc, { admin: true }, { type: "pauseAuction" }, sold + 14_000);
+  assert(refusal(() => takeGift(doc, p("G2").id, lot1.id, sold + 14_500)).startsWith("Trading is closed"), "no trading while paused");
+  applyAction(doc, { admin: true }, { type: "resumeAuction" }, sold + 114_000);
+  takeGift(doc, p("G2").id, lot1.id, sold + 115_000);
+  assert(lot1.winnerId === p("G2").id && balance(doc, p("G2").id) === 60 && balance(doc, p("G0").id) === 100, "the taker pays what the owner paid, and the owner gets it back");
+  assert(refusal(() => takeGift(doc, p("G1").id, lot1.id, sold + 115_000)).startsWith("Too late"), "only the first one gets it");
+  assert(refusal(() => offerGift(doc, p("G2").id, true, sold + 140_000)).startsWith("Trading is closed") && doc.auction.current!.giftId === from("G0").id, "the window closes after 30 seconds and the next lot opens");
+  // the host skips the window
+  const sold2 = sell(doc, p("B1").id, 5);
+  assert(!!doc.auction.current!.tradeUntil, "a window opens after the second sale too");
+  applyAction(doc, { admin: true }, { type: "nextLot" }, sold2 + 11_000);
+  assert(doc.auction.current!.giftId === from("B1").id, "the host can skip the window");
+  // an owner who traded bids again, and older gifts can still be offered
+  const sold3 = sell(doc, p("G0").id, 50);
+  assert(from("B1").winnerId === p("G0").id, "the person who traded wins another gift");
+  assert(refusal(() => offerGift(doc, p("G2").id, true, sold3 + 10_000)).startsWith("Nobody can take"), "no offer when nobody has the coins for it");
+  applyAction(doc, { admin: true }, { type: "award", pid: p("G1").id, amount: 70, reason: "Test" }, sold3 + 10_000);
+  offerGift(doc, p("G2").id, true, sold3 + 11_000);
+  assert(doc.auction.current!.offers!.includes(lot1.id), "a gift from an earlier lot can be offered");
+  // after the last guy lot no guy can trade, and after the last lot nobody can
+  tick(doc, sold3 + 41_000);
+  sell(doc, p("B0").id, 5);
+  applyAction(doc, { admin: true }, { type: "nextLot" }, doc.auction.current!.settledAt! + 1_000);
+  const guysDone = sell(doc, p("G1").id, 5);
+  assert(refusal(() => offerGift(doc, p("G0").id, true, guysDone + 10_000)).startsWith("Nobody can take"), "guys can't trade without another guy lot to win");
+  offerGift(doc, p("B0").id, true, guysDone + 10_000);
+  assert(doc.auction.current!.offers!.length === 1, "girls still can");
+  applyAction(doc, { admin: true }, { type: "nextLot" }, guysDone + 12_000);
+  const last = sell(doc, p("B2").id, 5);
+  assert(doc.auction.current!.tradeUntil === undefined, "no window once nobody could win again");
+  assert(refusal(() => offerGift(doc, p("G0").id, true, last + 5_000)).startsWith("Trading is closed"), "trading is over for the last lots");
+  applyAction(doc, { admin: true }, { type: "resetAuction" }, last + 6_000);
+  assert(doc.participants.every((x) => balance(doc, x.id) === 100), "a reset gives every coin back, trades included");
 }
 // D5: a late bid never brings the end of the lot forward
 {

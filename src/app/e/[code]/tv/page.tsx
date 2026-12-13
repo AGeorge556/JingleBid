@@ -5,7 +5,7 @@ import confetti from "canvas-confetti";
 import { startAuction, useEvent, useKeys, useTicker, countdownParts } from "@/lib/client";
 import type { EventView, PersonView } from "@/lib/view";
 import { Avatar, Coins, Logo, Qr, Snow } from "@/components/ui";
-import { lastCall, lotClock, PHASE_LABEL, type ClientPhase } from "@/components/lot";
+import { lastCall, lotClock, tradeSecsLeft, PHASE_LABEL, type ClientPhase } from "@/components/lot";
 
 // ------------------------------------------------------------------ sound + voice
 
@@ -133,9 +133,9 @@ function TvRemote({ v, act }: { v: EventView; act: ReturnType<typeof useEvent>["
       {open && (
         <div className="card p-3 flex flex-col gap-2 text-sm">
           {a.status === "setup" && <button className="btn btn-gold btn-sm" onClick={() => startAuction(act)}>Start auction</button>}
-          {a.status === "running" && <button className="btn btn-ghost btn-sm" onClick={() => act({ type: "pauseAuction", note: "Intermission" })}>Pause</button>}
+          {a.status === "running" && <button className="btn btn-ghost btn-sm" onClick={() => act({ type: "pauseAuction", note: "Intermission" })}>Pause bidding</button>}
           {a.status === "paused" && <button className="btn btn-gold btn-sm" onClick={() => act({ type: "resumeAuction" })}>Resume</button>}
-          {a.status === "running" && !v.settings.autoAdvance && a.lot?.settledAt && <button className="btn btn-gold btn-sm" onClick={() => act({ type: "nextLot" })}>Next lot</button>}
+          {a.status === "running" && a.lot?.settledAt && <button className="btn btn-gold btn-sm" onClick={() => act({ type: "nextLot" })}>{a.lot.trade ? "Skip trade window" : "Next lot"}</button>}
           {(["lobby", "auction", "leaderboard", "reveal"] as const).map((s) => (
             <button key={s} className={`btn btn-sm ${v.tvScene === s ? "btn-gold" : "btn-ghost"}`} onClick={() => act({ type: "setScene", scene: s })}>{s}</button>
           ))}
@@ -270,6 +270,8 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
       </div>
     );
   if (!lot || !clock) return <div className="h-full grid place-items-center font-display text-[4vw]">Next lot coming up…</div>;
+  const tradeLeft = tradeSecsLeft(lot, now);
+  if (tradeLeft) return <TradeScene key={lot.gift.id} v={v} secsLeft={tradeLeft} sfx={sfx} />;
   const group = v.groups.find((g) => g.id === lot.gift.forGroupId);
   const topP = person(top?.pid);
   const sold = phase === "sold";
@@ -321,7 +323,7 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
           )}
           {secsLeft && <div className="text-[1.8vw] text-gold-300 font-bold tabular-nums mt-[1vw]">Last {secsLeft}s. The top bid wins!</div>}
           {passed && <div className="text-[1.8vw] muted mt-[1vw]">Santa will place this one at the end 🎅</div>}
-          {sold && clock.untilNext !== undefined && <div className="text-[1.4vw] muted mt-[1vw]">Next lot in {Math.ceil(clock.untilNext / 1000)}s</div>}
+          {sold && clock.untilNext !== undefined && <div className="text-[1.4vw] muted mt-[1vw]">{lot.trade && now < lot.trade.opensAt ? `Trading opens in ${Math.ceil((lot.trade.opensAt - now) / 1000)}s` : `Next lot in ${Math.ceil(clock.untilNext / 1000)}s`}</div>}
         </div>
         <div className={`card p-[2vw] flex items-center gap-[2vw] ${top ? "" : "justify-center"}`}>
           {top ? (
@@ -356,6 +358,69 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
           </ul>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ trade window
+
+function TradeScene({ v, secsLeft, sfx }: { v: EventView; secsLeft: number; sfx: Sfx }) {
+  const s = v.settings;
+  const person = (id?: string) => v.people.find((p) => p.id === id);
+  const { offers, trades } = v.auction.lot!.trade!;
+  const numberOf = (giftId: string) => v.auction.sold.find((g) => g.id === giftId)?.number;
+  const latest = trades[trades.length - 1];
+
+  // announce the opening, then every new offer and trade, once each
+  const said = useRef<{ opened: boolean; offers: Set<string>; trades: number }>({ opened: false, offers: new Set(), trades: 0 });
+  useEffect(() => {
+    const S = said.current;
+    const lines: string[] = [];
+    if (!S.opened) lines.push("The trade window is open! Got a gift you don't want? Tap trade it on your phone.");
+    if (trades.length > S.trades) lines.push(`${person(latest.to)?.name} takes lot ${numberOf(latest.giftId)} from ${person(latest.from)?.name}!`);
+    for (const o of offers) if (!S.offers.has(o.gift.id)) lines.push(`Lot ${o.gift.number} is up for trade, for ${o.gift.price}.`);
+    if (lines.length) {
+      if (trades.length > S.trades) sfx.fanfare();
+      else sfx.newLot();
+      say(lines.join(" "), s.voice);
+    }
+    said.current = { opened: true, offers: new Set(offers.map((o) => o.gift.id)), trades: trades.length };
+  });
+
+  return (
+    <div className="h-full flex flex-col">
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="font-display text-[4vw] font-bold leading-tight">Trade window</div>
+          <div className="muted text-[1.7vw]">Got a gift you don&apos;t want? Tap “Trade it” on your phone. The first to take it pays what you paid.</div>
+        </div>
+        <div className="font-display text-[8vw] font-bold text-gold-300 tabular-nums leading-none">{secsLeft}</div>
+      </div>
+      {latest && (
+        <div key={trades.length} className="card p-[1.2vw] mt-[1.5vw] text-[2vw] text-center pop">
+          <b>{person(latest.to)?.name}</b> took <b className="text-gold-300">lot #{numberOf(latest.giftId)}</b> from <b>{person(latest.from)?.name}</b>
+        </div>
+      )}
+      {offers.length ? (
+        <div className="flex flex-wrap justify-center gap-[1.5vw] mt-[1.5vw]">
+          {offers.slice(0, latest ? 3 : 6).map(({ gift, ownerId }) => {
+            const group = v.groups.find((g) => g.id === gift.forGroupId);
+            return (
+              <div key={gift.id} className="card w-[30vw] p-[1.2vw] text-center pop">
+                <div className="font-display text-[4.5vw] font-bold leading-none">#{gift.number}</div>
+                <div className="text-[1.3vw] muted mt-[0.4vw] truncate">{[group && `For ${group.label}`, gift.wrapping].filter(Boolean).join(" · ")}</div>
+                <div className="flex items-center justify-center gap-[0.6vw] text-[1.5vw] mt-[0.6vw] min-w-0">
+                  <Avatar p={person(ownerId)} size={32} /> <span className="truncate">{person(ownerId)?.name}</span>
+                </div>
+                <div className="font-display text-[2.2vw] font-bold text-gold-300 mt-[0.3vw]">{gift.price} {s.tokenName}</div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        !latest && <div className="py-[8vw] text-center text-[2.4vw] muted">No offers yet</div>
+      )}
+      {offers.length > (latest ? 3 : 6) && <div className="text-[1.5vw] muted mt-[1vw] text-center">And {offers.length - (latest ? 3 : 6)} more on your phone</div>}
     </div>
   );
 }

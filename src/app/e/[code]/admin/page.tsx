@@ -123,6 +123,19 @@ function CopyBtn({ text, label = "Copy" }: { text: string; label?: string }) {
   );
 }
 
+function inviteMessage(v: EventView, join: string) {
+  const { budget, currency, partyDate, drawMode } = v.settings;
+  const day = partyDate ? new Date(partyDate).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "";
+  return [
+    `🎄 ${v.name}${day ? ` · ${day}` : ""}`,
+    "",
+    `1. Open ${join}`,
+    "2. Type your name and pick a 4-digit PIN",
+    drawMode === "group" ? "3. Tap the gift box to see if you're buying for a guy or a girl. Keep it secret!" : "3. Wait for the draw, then see who you're buying for",
+    `4. Buy one gift, up to ${budget} ${currency}. The Ideas tab has some`,
+  ].join("\n");
+}
+
 // ------------------------------------------------------------------ start
 
 function StartTab({ v, ad, run, go, adminKey }: { v: EventView; ad: AdminExtras; run: Run; go: (t: Tab) => void; adminKey: string }) {
@@ -134,7 +147,7 @@ function StartTab({ v, ad, run, go, adminKey }: { v: EventView; ad: AdminExtras;
   const checks: [boolean, string, Tab][] = [
     [v.people.length >= 3, `Guests added (${v.people.length})`, "people"],
     [s.drawMode !== "group" || v.people.every((p) => p.groupId), "Everyone is in a group", "people"],
-    [s.drawMode === "none" || v.drawDone, s.drawMode === "none" ? "No draw needed" : "Names drawn", "draw"],
+    [s.drawMode === "none" || v.drawDone, s.drawMode === "none" ? "No draw needed" : "Draw opened", "draw"],
     [s.drawMode === "none" || (v.drawDone && v.people.every((p) => p.seenDraw)), `Everyone opened their draw (${v.people.filter((p) => p.seenDraw).length}/${v.people.length})`, "draw"],
     [v.people.every((p) => p.hasGift), `Gifts registered (${v.people.filter((p) => p.hasGift).length}/${v.people.length})`, "gifts"],
     [!!s.partyDate, "Party date set", "settings"],
@@ -149,7 +162,7 @@ function StartTab({ v, ad, run, go, adminKey }: { v: EventView; ad: AdminExtras;
             <div className="text-sm break-all muted">{join}</div>
             <div className="flex gap-2 flex-wrap">
               <CopyBtn text={join} label="Copy join link" />
-              <CopyBtn text={`🎄 Join our Secret Santa: ${join}`} label="Copy invite message" />
+              <CopyBtn text={inviteMessage(v, join)} label="Copy invite message" />
             </div>
           </div>
         </div>
@@ -192,7 +205,7 @@ function PeopleTab({ v, ad, run, toast }: { v: EventView; ad: AdminExtras; run: 
   const [names, setNames] = useState("");
   const [groupId, setGroupId] = useState("");
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const lockGroups = v.drawDone && v.settings.drawMode === "group";
+  const lockGroups = v.drawDone && v.settings.drawMode === "group" && !ad.labels?.some((l) => l.expected !== undefined);
   return (
     <div className="space-y-4">
       <Section title="Add guests" sub="One name per line (or separated by commas). They claim their name when they open the join link.">
@@ -354,9 +367,12 @@ function DrawTab({ v, ad, run }: { v: EventView; ad: AdminExtras; run: Run }) {
         </Section>
       )}
 
+      {s.drawMode === "group" && (!v.drawDone || ad.labels?.some((l) => l.expected !== undefined)) && <SelfDraw v={v} ad={ad} run={run} />}
+      {v.drawDone && s.drawMode === "group" && ad.labels && <GiftBalance v={v} labels={ad.labels} />}
+
       {s.drawMode !== "none" && (
         <Section
-          title={v.drawDone ? `Drawn at ${fmtTime(v.drawAt!)}` : "Draw names"}
+          title={v.drawDone ? `Opened at ${fmtTime(v.drawAt!)}` : s.drawMode === "group" ? "Or draw for everyone at once" : "Draw names"}
           sub={v.drawDone ? `${v.people.filter((p) => p.seenDraw).length} of ${v.people.length} have opened their draw.` : ad.feasibility.ok ? "Everything checks out. Draw when everyone has joined." : ad.feasibility.message}
           right={
             v.drawDone ? (
@@ -390,6 +406,52 @@ function DrawTab({ v, ad, run }: { v: EventView; ad: AdminExtras; run: Run }) {
         </Section>
       )}
     </div>
+  );
+}
+
+function SelfDraw({ v, ad, run }: { v: EventView; ad: AdminExtras; run: Run }) {
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const open = v.drawDone;
+  const joined = (id: string) => v.people.filter((p) => p.groupId === id).length;
+  const value = (id: string) => typed[id] ?? String(ad.labels?.find((l) => l.groupId === id)?.expected ?? "");
+  return (
+    <Section
+      title={open ? "The draw is open" : "Let everyone draw for themselves"}
+      sub={open ? "Each guest draws when they join. Correct these numbers if your guest list changes." : "Type how many people you expect. Each guest then draws as soon as they join, so they can start shopping."}
+    >
+      <form
+        className="flex flex-wrap gap-3 items-end"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const expected = Object.fromEntries(v.groups.map((g) => [g.id, Number(value(g.id))]));
+          if (await run({ type: "openSelfDraw", expected }, open ? "Numbers updated" : "The draw is open")) setTyped({});
+        }}
+      >
+        {v.groups.map((g) => (
+          <label key={g.id} className="block">
+            <span className="label">{g.emoji} {g.name} ({joined(g.id)} joined)</span>
+            <input className="input w-28!" type="number" inputMode="numeric" min={0} max={200} required value={value(g.id)} onChange={(e) => setTyped({ ...typed, [g.id]: e.target.value })} />
+          </label>
+        ))}
+        <button className={`btn ${open ? "btn-ghost" : "btn-primary"}`}>{open ? "Update numbers" : "🎲 Open the draw"}</button>
+      </form>
+    </Section>
+  );
+}
+
+function GiftBalance({ v, labels }: { v: EventView; labels: NonNullable<AdminExtras["labels"]> }) {
+  const waiting = v.people.filter((p) => !p.seenDraw).length;
+  const uneven = waiting === 0 && labels.some((l) => l.dealt !== l.members);
+  return (
+    <Section title="Do the gifts match the guests?" sub={waiting ? `${waiting} of ${v.people.length} still have to draw or open it.` : "Everyone has drawn."}>
+      <ul className="grid sm:grid-cols-2 gap-2">
+        {labels.map((l) => {
+          const g = v.groups.find((x) => x.id === l.groupId)!;
+          return <li key={l.groupId} className="card-soft px-3 py-2 text-sm flex justify-between"><span>{g.emoji} {g.name}</span><span>{l.members} joined · {l.dealt} gifts coming</span></li>;
+        })}
+      </ul>
+      {uneven && <p role="alert" className="text-sm text-gold-300 mt-3">The numbers don&apos;t match, so someone could miss out. Ask one or two people to switch, or turn off the group lock in Settings so anyone can bid on anything.</p>}
+    </Section>
   );
 }
 

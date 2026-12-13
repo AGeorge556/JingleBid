@@ -43,6 +43,8 @@ export interface Participant {
   groupId?: ID;
   key: string; // personal secret (personal link)
   pinHash?: string; // optional 4-digit pin to sign in on another device
+  pinMisses?: number; // wrong PINs in a row
+  pinLockedUntil?: number;
   joinedAt: number;
   lastSeenAt?: number;
   wishlist: WishItem[];
@@ -165,6 +167,7 @@ export interface Draw {
   seenBy: ID[];
   revealed: boolean; // reveal show done (who was your Santa)
   revealIndex?: number; // reveal show cursor on the TV
+  expected?: Record<ID, number>; // self-draw: how many people the host expects in each group
 }
 
 export interface Rules {

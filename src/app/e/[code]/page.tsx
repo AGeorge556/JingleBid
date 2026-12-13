@@ -6,9 +6,10 @@ import { useEvent, useKeys, useTicker, countdownParts, fmtTime } from "@/lib/cli
 import type { EventView, MeView, PersonView, WishView } from "@/lib/view";
 import { Avatar, Coins, Empty, Field, Logo, Modal, Snow, useToast } from "@/components/ui";
 import { lotClock, PHASE_LABEL } from "@/components/lot";
+import { IdeasTab } from "@/components/ideas";
 
 type Act = ReturnType<typeof useEvent>["act"];
-type Tab = "home" | "auction" | "wish" | "gift" | "mail";
+type Tab = "home" | "auction" | "ideas" | "wish" | "gift" | "mail";
 
 export default function PlayerPage() {
   const { code: raw } = useParams<{ code: string }>();
@@ -60,7 +61,7 @@ function JoinScreen({ v, act, onJoined, toast }: { v: EventView; act: Act; onJoi
       <div className="relative z-10 max-w-md mx-auto px-5 py-10">
         <Logo small />
         <h1 className="font-display text-3xl font-bold mt-6">{v.name}</h1>
-        <p className="muted">Join with your name. Add a PIN so you can sign in on another phone later.</p>
+        <p className="muted">Type your name, pick a PIN, and you&apos;re in the draw.</p>
         <form onSubmit={join} className="card p-5 mt-6 space-y-4">
           {unclaimed.length > 0 && (
             <div>
@@ -75,8 +76,8 @@ function JoinScreen({ v, act, onJoined, toast }: { v: EventView; act: Act; onJoi
           <Field label="Your name">
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required autoFocus />
           </Field>
-          <Field label="PIN (4 digits)" hint={existing?.hasPin ? "Type your PIN to sign in." : "Optional, but you'll need it to sign in on another device."}>
-            <input className="input tracking-[0.5em] text-center font-bold" inputMode="numeric" pattern="\d{4,8}" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+          <Field label="PIN (4 digits)" hint={existing?.hasPin ? "Type your PIN to sign in." : "Pick one you'll remember. You need it to open the app again on another phone or browser."}>
+            <input className="input tracking-[0.5em] text-center font-bold" inputMode="numeric" pattern="\d{4,8}" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required />
           </Field>
           {needsGroup && (
             <div>
@@ -116,6 +117,7 @@ function PlayerApp({ v, me, act, serverNow, toast, isHost, conn }: { v: EventVie
   const tabs: [Tab, string, string][] = [
     ["home", "🏠", "Home"],
     ["auction", "🔨", "Auction"],
+    ["ideas", "💡", "Ideas"],
     ["wish", "📝", "Wishes"],
     ["gift", "🎁", "My gift"],
     ...(mailOn ? ([["mail", "✉️", "Mail"]] as [Tab, string, string][]) : []),
@@ -138,6 +140,7 @@ function PlayerApp({ v, me, act, serverNow, toast, isHost, conn }: { v: EventVie
       <div className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-28">
         {tab === "home" && <HomeTab v={v} me={me} run={run} go={setTab} serverNow={serverNow} />}
         {tab === "auction" && <AuctionTab v={v} me={me} run={run} serverNow={serverNow} />}
+        {tab === "ideas" && <IdeasTab drew={me.drew?.kind === "group" ? me.drew.group.name : undefined} />}
         {tab === "wish" && <WishTab v={v} me={me} run={run} />}
         {tab === "gift" && <GiftTab v={v} me={me} run={run} />}
         {tab === "mail" && <MailTab v={v} me={me} run={run} />}
@@ -173,7 +176,7 @@ function HomeTab({ v, me, run, go, serverNow }: { v: EventView; me: MeView; run:
   const steps = [
     { done: me.wishlist.length > 0, text: "Add a few wishes to your list", tab: "wish" as Tab },
     { done: me.gifts.length > 0, text: `Register the gift you're bringing (budget ${s.budget} ${s.currency})`, tab: "gift" as Tab },
-    ...(s.drawMode !== "none" ? [{ done: me.seenDraw, text: v.drawDone ? "Open your Secret Santa draw" : "Wait for the host to draw names", tab: "home" as Tab }] : []),
+    ...(s.drawMode !== "none" ? [{ done: me.seenDraw, text: v.drawDone ? "Open your Secret Santa draw" : "Wait for the draw to open", tab: "home" as Tab }] : []),
     { done: me.hasPin, text: "Set a PIN to sign in on other devices", tab: "pin" as unknown as Tab },
   ];
   const group = v.groups.find((g) => g.id === me.groupId);
@@ -248,23 +251,30 @@ function DrawCard({ v, me, run, go }: { v: EventView; me: MeView; run: Run; go: 
       <div className="card p-5 flex items-center gap-4">
         <div className="text-4xl">🎲</div>
         <div>
-          <div className="font-display text-lg font-semibold">Names aren&apos;t drawn yet</div>
-          <div className="text-sm muted">The host will draw soon. You&apos;ll see {v.settings.drawMode === "group" ? "which group you're shopping for" : "who you're shopping for"} right here.</div>
+          <div className="font-display text-lg font-semibold">The draw isn&apos;t open yet</div>
+          <div className="text-sm muted">You&apos;re on the list. You&apos;ll see {v.settings.drawMode === "group" ? "which group you're shopping for" : "who you're shopping for"} right here.</div>
         </div>
       </div>
     );
-  if (!me.drew) return null;
-  if (!me.seenDraw)
+  const drawsOwnLabel = !me.drew && v.settings.drawMode === "group";
+  if (!me.drew && !drawsOwnLabel) return null;
+  if (drawsOwnLabel && !me.groupId)
+    return <div className="card p-5">Pick your group under <b>About you</b> below, then you can draw.</div>;
+  if (!me.drew || !me.seenDraw)
     return (
       <button
         className="card p-6 w-full text-center"
-        onClick={async () => {
+        disabled={opening}
+        onClick={() => {
           setOpening(true);
-          setTimeout(() => run({ type: "seeDraw" }), 900);
+          setTimeout(async () => {
+            await run({ type: drawsOwnLabel ? "drawLabel" : "seeDraw" });
+            setOpening(false);
+          }, 900);
         }}
       >
         <div className={`text-7xl inline-block ${opening ? "pop" : "shake"}`}>{opening ? "✨" : "🎁"}</div>
-        <div className="font-display text-xl font-bold mt-3">Your draw is ready</div>
+        <div className="font-display text-xl font-bold mt-3">{drawsOwnLabel ? "Draw now: who are you buying for?" : "Your draw is ready"}</div>
         <div className="muted text-sm">Tap to unwrap it. Make sure nobody is looking!</div>
       </button>
     );
@@ -278,7 +288,8 @@ function DrawCard({ v, me, run, go }: { v: EventView; me: MeView; run: Run; go: 
           <p className="text-sm muted mt-2">
             Buy one gift for {d.group.label}, up to {v.settings.budget} {v.settings.currency}. It goes into the auction, and only {d.group.name.toLowerCase()} can bid on it.
           </p>
-          <button className="btn btn-gold w-full mt-4" onClick={() => go("gift")}>Register my gift</button>
+          <button className="btn btn-gold w-full mt-4" onClick={() => go("ideas")}>Show me gift ideas</button>
+          <button className="btn btn-ghost w-full mt-2" onClick={() => go("gift")}>I bought it: register my gift</button>
         </>
       ) : (
         <>
@@ -353,7 +364,7 @@ function ProfileModal({ open, onClose, v, me, run }: { open: boolean; onClose: (
   const set = (k: keyof typeof p) => (e: React.ChangeEvent<HTMLInputElement>) => setP({ ...p, [k]: e.target.value });
   return (
     <Modal open={open} onClose={onClose} title="About you">
-      <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await run({ type: "setProfile", profile: p, groupId: v.drawDone ? undefined : groupId }, "Saved")) onClose(); }}>
+      <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await run({ type: "setProfile", profile: p, groupId: me.drew ? undefined : groupId }, "Saved")) onClose(); }}>
         <Field label="I love…"><input className="input" value={p.likes ?? ""} onChange={set("likes")} placeholder="coffee, football, books" /></Field>
         <Field label="Please no…"><input className="input" value={p.dislikes ?? ""} onChange={set("dislikes")} placeholder="perfume, scary movies" /></Field>
         <div className="grid grid-cols-2 gap-3">
@@ -361,7 +372,7 @@ function ProfileModal({ open, onClose, v, me, run }: { open: boolean; onClose: (
           <Field label="Favorite colors"><input className="input" value={p.colors ?? ""} onChange={set("colors")} /></Field>
         </div>
         <Field label="Allergies"><input className="input" value={p.allergies ?? ""} onChange={set("allergies")} placeholder="nuts" /></Field>
-        {!v.drawDone && v.groups.length > 0 && v.settings.drawMode !== "person" && (
+        {!me.drew && v.groups.length > 0 && v.settings.drawMode !== "person" && (
           <div>
             <span className="label">My group</span>
             <div className="flex flex-wrap gap-2">

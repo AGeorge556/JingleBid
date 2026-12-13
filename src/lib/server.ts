@@ -60,15 +60,22 @@ export async function act(codeRaw: string, body: { k?: string; a?: string; actio
   const store = getStore();
   const now = Date.now();
   if (!body?.action?.type) throw new GameError("Missing action.");
-  const { doc, result } = await store.update(code, (d) => {
+  const { doc, result } = await store.update<Record<string, unknown> & ({ actor: Actor } | { refused: GameError })>(code, (d) => {
     if (body.action.type === "join") {
-      const r = joinEvent(d, body.action, now);
-      return { result: { ...r, actor: { pid: r.pid, admin: !!body.a && body.a === d.adminKey } as Actor } };
+      try {
+        const r = joinEvent(d, body.action, now);
+        return { result: { ...r, actor: { pid: r.pid, admin: !!body.a && body.a === d.adminKey } } };
+      } catch (e) {
+        // save the wrong-PIN count before refusing; throwing here would roll it back
+        if (e instanceof GameError && e.status === 401) return { result: { refused: e } };
+        throw e;
+      }
     }
     const actor = resolveActor(d, body.k, body.a);
     const out = applyAction(d, actor, body.action, now) ?? {};
     return { result: { ...out, actor } };
   });
+  if ("refused" in result) throw result.refused;
   const { actor, ...rest } = result as { actor: Actor } & Record<string, unknown>;
   const view = buildView(doc, roleOf(actor, !!body.tv), actor.pid, now);
   if (view.admin) view.admin.storage = storeKind();

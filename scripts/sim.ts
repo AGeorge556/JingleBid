@@ -57,6 +57,59 @@ for (let run = 0; run < 200; run++) {
   const v = buildView(doc, "tv", undefined, now);
   void v;
 }
+// Self-draw: 29 guests join one by one and each draws straight away
+for (let run = 0; run < 200; run++) {
+  const { doc, host } = createEvent("Self", "Host", 1);
+  const [guys, girls] = doc.groups;
+  const admin = { admin: true };
+  host.groupId = guys.id;
+  applyAction(doc, admin, { type: "openSelfDraw", expected: { [guys.id]: 14, [girls.id]: 15 } }, 1);
+  applyAction(doc, { admin: false, pid: host.id }, { type: "drawLabel" }, 1);
+  for (let i = 0; i < 28; i++) {
+    const { pid } = joinEvent(doc, { type: "join", name: `P${i}`, pin: "1234", groupId: i < 13 ? guys.id : girls.id }, 1);
+    applyAction(doc, { admin: false, pid }, { type: "drawLabel" }, 1);
+  }
+  const dealt = (id: string) => Object.values(doc.draw!.assignments).filter((x) => x === id).length;
+  assert(dealt(guys.id) === 14 && dealt(girls.id) === 15, `self-draw deals 14/15, got ${dealt(guys.id)}/${dealt(girls.id)}`);
+  // one more than expected: the extra guest keeps gifts equal to guests
+  const late = joinEvent(doc, { type: "join", name: "Late", pin: "1234", groupId: girls.id }, 1);
+  applyAction(doc, { admin: false, pid: late.pid }, { type: "drawLabel" }, 1);
+  assert(dealt(girls.id) === 16, "a late joiner keeps the numbers even");
+  let again = "";
+  try { applyAction(doc, { admin: false, pid: late.pid }, { type: "drawLabel" }, 1); } catch (e) { again = (e as Error).message; }
+  assert(again === "You already drew.", "nobody can draw twice to change their label");
+}
+// Self-draw labels must not follow the guest's own group
+{
+  let own = 0;
+  for (let run = 0; run < 2000; run++) {
+    const { doc, host } = createEvent("Blind", "Host", 1);
+    host.groupId = doc.groups[0].id;
+    applyAction(doc, { admin: true }, { type: "openSelfDraw", expected: { [doc.groups[0].id]: 15, [doc.groups[1].id]: 15 } }, 1);
+    applyAction(doc, { admin: false, pid: host.id }, { type: "drawLabel" }, 1);
+    if (doc.draw!.assignments[host.id] === host.groupId) own++;
+  }
+  assert(own > 800 && own < 1200, `the first guest's label is a coin toss (${own}/2000 own group)`);
+}
+// PIN guesses lock, and the right PIN works again afterwards
+{
+  const { doc } = createEvent("Pins", "Host", 1);
+  joinEvent(doc, { type: "join", name: "Sara", pin: "4821" }, 1);
+  const tryPin = (pin: string, now: number) => { try { joinEvent(doc, { type: "join", name: "Sara", pin }, now); return 200; } catch (e) { return (e as GameError).status; } };
+  for (let i = 0; i < 5; i++) assert(tryPin("0000", 10) === 401, "a wrong PIN is refused");
+  assert(tryPin("4821", 20) === 429, "five misses lock the name, even for the right PIN");
+  assert(tryPin("4821", 20 + 10 * 60_000) === 200, "the lock ends after 10 minutes");
+}
+// A keyless screen can't tell that a wish is reserved
+{
+  const { doc, host } = createEvent("Wishes", "Host", 1);
+  const sara = joinEvent(doc, { type: "join", name: "Sara", pin: "4821" }, 1);
+  applyAction(doc, { admin: false, pid: sara.pid }, { type: "addWish", title: "Candle" }, 1);
+  const id = doc.participants.find((p) => p.id === sara.pid)!.wishlist[0].id;
+  applyAction(doc, { admin: false, pid: host.id }, { type: "reserveWish", ownerId: sara.pid, id, on: true }, 1);
+  assert(buildView(doc, "tv", undefined, 1).wishlists![sara.pid][0].reserved === undefined, "keyless view hides reservations");
+  assert(buildView(doc, "player", host.id, 1).wishlists![sara.pid][0].reserved === "me", "the buyer still sees their reservation");
+}
 // Person draw with exclusions
 for (let run = 0; run < 300; run++) {
   const { doc } = createEvent("T", "A", 0);

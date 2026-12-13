@@ -21,12 +21,15 @@ coins they earned in party games. It runs itself, so nobody has to be the auctio
 2. **People**: paste the guest list (one name per line) and put each person in a group
    (Guys / Girls by default; rename or add groups any time).
 3. **Settings**: set the party date, gift budget and currency.
-4. **Start**: copy the invite message and send it to the group chat. Each person opens it, taps their
-   name and picks a 4-digit PIN (so they can sign in again on another phone).
-5. **Draw** (once most people joined): add any rules (who can't draw whom, forced matches), then
-   **Draw now**. Everyone opens the app and unwraps their draw: "You're buying for a girl 👧".
-   Classic mode (a named person) and no-draw mode are also there.
-6. People fill their wishlist and register their gift in **My gift**: a secret title (only revealed when
+4. **Draw**: type how many people you expect in each group (count yourself) and press **Open the draw**.
+   Each guest then draws as soon as they join: "You're buying for a girl". If the list changes, correct
+   the numbers there; the same tab shows whether the gifts still match the guests.
+   Or wait until everyone joined and press **Draw now** to draw for all at once. Classic mode (a named
+   person, with rules about who can't draw whom) and no-draw mode are also there.
+5. **Start**: copy the invite message and send it to the group chat. Each person opens it, types or taps
+   their name and picks a PIN, which they need to open the app again on another phone or browser.
+   Five wrong PINs lock a name for 10 minutes; a personal link from **People** still works.
+6. People look at the **Ideas** tab (shops in Egypt, a fixed list in `src/lib/ideas.ts`), fill their wishlist and register their gift in **My gift**: a secret title (only revealed when
    sold), up to 3 hints that unlock one by one on the TV, and what the wrapping looks like.
 
 **On the night**

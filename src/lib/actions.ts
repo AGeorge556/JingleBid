@@ -1,7 +1,7 @@
 // Every write goes through here: one action = one locked transaction on the event document.
 import type { EventDoc, Gift, ID, Participant, Settings } from "./types";
 import {
-  GameError, addParticipant, mustP, findP, pushFeed, addLedger, runDraw, applyDrawToGift, startAuction, pauseAuction,
+  GameError, addParticipant, mustP, findP, pushFeed, addLedger, runDraw, openSelfDraw, drawLabel, applyDrawToGift, startAuction, pauseAuction,
   resumeAuction, placeBid, undoLastBid, resetAuction, nextLotNow, skipLot, sellNow, renumberGifts, tick, balance,
 } from "./game";
 import { newId, clampStr, clampInt, safeUrl, hashPin, shuffle, EMOJIS } from "./util";
@@ -44,6 +44,26 @@ const SETTING_LIMITS: Partial<Record<keyof Settings, [number, number]>> = {
   hintEverySecs: [2, 120],
 };
 
+const MAX_PIN_MISSES = 5;
+const PIN_LOCK_MS = 10 * 60_000;
+
+/** Signs in with a PIN. Misses are counted on the person, so the caller must save the event even when this throws. */
+function checkPin(doc: EventDoc, p: Participant, pin: string, now: number) {
+  if (p.pinLockedUntil && now < p.pinLockedUntil)
+    throw new GameError("Too many wrong PINs. Wait 10 minutes, or ask the host for your personal link.", 429);
+  if (p.pinHash === hashPin(doc.id, pin)) {
+    p.pinMisses = undefined;
+    p.pinLockedUntil = undefined;
+    return;
+  }
+  p.pinMisses = (p.pinMisses ?? 0) + 1;
+  if (p.pinMisses >= MAX_PIN_MISSES) {
+    p.pinMisses = undefined;
+    p.pinLockedUntil = now + PIN_LOCK_MS;
+  }
+  throw new GameError("That PIN doesn't match. Ask the host for your personal link.", 401);
+}
+
 /** Join or sign in. Public (no key). */
 export function joinEvent(doc: EventDoc, input: ActionInput, now = Date.now()): { key: string; pid: ID } {
   const name = str(input.name, 40);
@@ -59,11 +79,12 @@ export function joinEvent(doc: EventDoc, input: ActionInput, now = Date.now()): 
       pushFeed(doc, `${existing.emoji} ${existing.name} joined`, "👋", now);
       return { key: existing.key, pid: existing.id };
     }
-    if (existing.pinHash && pin && existing.pinHash === hashPin(doc.id, pin)) {
+    if (existing.pinHash && pin) {
+      checkPin(doc, existing, pin, now);
       existing.lastSeenAt = now;
       return { key: existing.key, pid: existing.id };
     }
-    if (existing.pinHash) throw new GameError(pin ? "That PIN doesn't match. Ask the host for your personal link." : `${existing.name} already joined. Type your PIN to sign in.`, 401);
+    if (existing.pinHash) throw new GameError(`${existing.name} already joined. Type your PIN to sign in.`, 401);
     throw new GameError(`${existing.name} already joined without a PIN. Ask the host for your personal link.`, 401);
   }
   if (input.signInOnly) throw new GameError(`Nobody called ${name} has joined yet.`, 404);
@@ -97,7 +118,7 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
         allergies: str(pr.allergies, 200),
       };
       if (input.emoji && EMOJIS.includes(String(input.emoji))) p.emoji = String(input.emoji);
-      if (input.groupId !== undefined && !doc.draw) {
+      if (input.groupId !== undefined && !doc.draw?.assignments[p.id]) {
         const gid = String(input.groupId);
         p.groupId = doc.groups.some((g) => g.id === gid) ? gid : undefined;
       }
@@ -152,6 +173,10 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
       const pid = requirePlayer(actor);
       if (!doc.draw?.assignments[pid]) throw new GameError("The names haven't been drawn yet.");
       if (!doc.draw.seenBy.includes(pid)) doc.draw.seenBy.push(pid);
+      return;
+    }
+    case "drawLabel": {
+      drawLabel(doc, requirePlayer(actor));
       return;
     }
     case "sendMessage": {
@@ -286,7 +311,7 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
         if (name) p.name = name;
       }
       if (input.groupId !== undefined) {
-        if (doc.draw && s.drawMode === "group") throw new GameError("Clear the draw before moving people between groups.");
+        if (doc.draw && !doc.draw.expected && s.drawMode === "group") throw new GameError("Clear the draw before moving people between groups.");
         const gid = String(input.groupId);
         p.groupId = doc.groups.some((g) => g.id === gid) ? gid : undefined;
       }
@@ -302,8 +327,12 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
       requireAdmin(actor);
       const p = mustP(doc, String(input.id));
       if (p.isHost) throw new GameError("You can't remove the host.");
-      if (doc.draw) throw new GameError("Clear the draw before removing someone.");
+      if (doc.draw && s.drawMode !== "group") throw new GameError("Clear the draw before removing someone.");
       ensureSetup(doc, "the guest list");
+      if (doc.draw) {
+        delete doc.draw.assignments[p.id];
+        doc.draw.seenBy = doc.draw.seenBy.filter((x) => x !== p.id);
+      }
       doc.participants = doc.participants.filter((x) => x.id !== p.id);
       doc.gifts = doc.gifts.filter((g) => g.broughtBy !== p.id);
       doc.ledger = doc.ledger.filter((e) => e.pid !== p.id);
@@ -373,6 +402,12 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
     case "runDraw": {
       requireAdmin(actor);
       runDraw(doc, now);
+      return;
+    }
+    case "openSelfDraw": {
+      requireAdmin(actor);
+      const raw = (input.expected ?? {}) as Record<string, unknown>;
+      openSelfDraw(doc, Object.fromEntries(doc.groups.map((g) => [g.id, clampInt(raw[g.id], 0, 200, 0)])), now);
       return;
     }
     case "clearDraw": {

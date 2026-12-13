@@ -43,11 +43,13 @@ coins they earned in party games. It runs itself, so nobody has to be the auctio
 4. In **Auction** press **Start auction**. Each lot opens for 20 seconds, then the TV counts
    "going once… twice… three times… SOLD!" every 4 seconds. Any bid restarts the count.
    Each lot also has a time limit, so the whole auction takes about 45 minutes at most.
+   After a sale there are 30 seconds to trade: a winner who doesn't want their gift taps **Trade it**, and
+   someone without one can take it for the same coins. The winner gets the coins back and bids again.
 5. The app keeps it fair by itself: one gift per person, nobody wins their own gift, only the
    matching group bids on each lot, and it blocks any bid that would leave someone without a gift.
    Lots nobody bids on are handed out at the end ("Santa's choice").
 6. **Pause** any time for another game (the TV shows the leaderboard), then **Resume**.
-   If something goes wrong: Undo last bid, Sell now, Skip lot, or Reset auction.
+   If something goes wrong: Undo last bid, Sell now, Skip lot, Skip trade window, or Reset auction.
 
 Tip: do a rehearsal first. On a fresh event, the Start tab has **Add sample guests**, which adds
 8 people with gifts so you can try the draw and the auction.

@@ -2,7 +2,7 @@
 import type { EventDoc, Gift, ID, Participant, Settings } from "./types";
 import {
   GameError, addParticipant, mustP, findP, pushFeed, addLedger, runDraw, openSelfDraw, drawLabel, applyDrawToGift, startAuction, giftShortage, pauseAuction,
-  resumeAuction, placeBid, undoLastBid, resetAuction, nextLotNow, skipLot, sellNow, renumberGifts, tick, balance,
+  resumeAuction, placeBid, offerGift, takeGift, undoLastBid, resetAuction, nextLotNow, skipLot, sellNow, renumberGifts, tick, balance,
 } from "./game";
 import { newId, clampStr, clampInt, safeUrl, hashPin, shuffle, EMOJIS } from "./util";
 
@@ -242,6 +242,14 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
       placeBid(doc, pid, Number(input.amount), now);
       return;
     }
+
+    // ------------------------------------------------------------ player: trading
+    case "offerGift":
+      offerGift(doc, requirePlayer(actor), !!input.on, now);
+      return;
+    case "takeGift":
+      takeGift(doc, requirePlayer(actor), String(input.giftId), now);
+      return;
 
     // ------------------------------------------------------------ host: event & settings
     case "updateSettings": {

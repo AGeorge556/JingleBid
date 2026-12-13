@@ -383,6 +383,80 @@ export function bidBlock(doc: EventDoc, gift: Gift, p: Participant): BidBlock | 
   return undefined;
 }
 
+// ---------------------------------------------------------------- auction: trading
+
+const TRADE_MS = 30_000;
+
+/** After this trade, can the owner still win another gift, without anyone else losing their chance? */
+function ownerCanWinAgain(doc: EventDoc, owner: Participant, taker: Participant): boolean {
+  const gifts = openGifts(doc);
+  const next = gifts.filter((g) => g.status === "waiting" && giftFitsPerson(doc, g, owner));
+  if (!next.length) return false;
+  const giftless = giftlessPeople(doc);
+  const others = giftless.filter((p) => p.id !== taker.id);
+  const goal = Math.max(maxMatching(doc, giftless, gifts).size, maxMatching(doc, [...others, owner], gifts).size);
+  return next.some((g) => maxMatching(doc, others, gifts.filter((x) => x.id !== g.id)).size + 1 >= goal);
+}
+
+/** Why can't this person take this gift from its owner? undefined = they can. */
+export function tradeBlock(doc: EventDoc, gift: Gift, taker: Participant): string | undefined {
+  const owner = findP(doc, gift.winnerId);
+  if (!doc.settings.oneWinPerPerson || gift.status !== "sold" || !owner) return "This gift can't be traded.";
+  if (winnersSet(doc).has(taker.id)) return "You already have a gift.";
+  if (doc.settings.noOwnGift && gift.broughtBy === taker.id) return BLOCK_TEXT.own;
+  if (!giftFitsPerson(doc, gift, taker)) return BLOCK_TEXT.group;
+  if (balance(doc, taker.id) < (gift.price ?? 0)) return `This one costs ${gift.price} ${doc.settings.tokenName}.`;
+  if (!ownerCanWinAgain(doc, owner, taker)) return "Too few lots are left for this trade.";
+  return undefined;
+}
+
+/** Is there anyone who could take this gift right now? */
+export function canOffer(doc: EventDoc, gift: Gift): boolean {
+  return doc.participants.some((p) => !tradeBlock(doc, gift, p));
+}
+
+export function tradeWindow(doc: EventDoc, lot: Lot): { opensAt: number; until: number } | undefined {
+  return lot.settledAt && lot.tradeUntil ? { opensAt: lot.settledAt + doc.settings.revealSecs * 1000, until: lot.tradeUntil } : undefined;
+}
+
+function openTradeLot(doc: EventDoc, now: number): Lot {
+  tick(doc, now);
+  const lot = doc.auction.current;
+  const times = lot && tradeWindow(doc, lot);
+  if (doc.auction.status !== "running" || !times || now < times.opensAt || now >= times.until)
+    throw new GameError("Trading is closed right now.");
+  return lot;
+}
+
+/** The winner puts their gift up for trade, or takes the offer back. */
+export function offerGift(doc: EventDoc, pid: ID, on: boolean, now = Date.now()) {
+  const lot = openTradeLot(doc, now);
+  const gift = doc.gifts.find((g) => g.winnerId === pid);
+  if (!gift) throw new GameError("You don't have a gift to trade.");
+  const others = (lot.offers ?? []).filter((id) => id !== gift.id);
+  if (on && !canOffer(doc, gift)) throw new GameError("Nobody can take your gift any more, so it's yours to keep.");
+  lot.offers = on ? [...others, gift.id] : others;
+}
+
+/** Someone without a gift takes an offered one, for what its owner paid. The owner gets those coins back and bids again. */
+export function takeGift(doc: EventDoc, pid: ID, giftId: ID, now = Date.now()) {
+  const lot = openTradeLot(doc, now);
+  const taker = mustP(doc, pid);
+  const gift = doc.gifts.find((g) => g.id === giftId);
+  if (!gift || !lot.offers?.includes(gift.id)) throw new GameError("Too late, this gift isn't up for trade any more.");
+  const block = tradeBlock(doc, gift, taker);
+  if (block) throw new GameError(block);
+  const owner = mustP(doc, gift.winnerId!);
+  const price = gift.price ?? 0;
+  addLedger(doc, owner.id, price, `Traded away lot #${gift.number}`, "refund", now);
+  addLedger(doc, taker.id, -price, `Took lot #${gift.number} in a trade`, "purchase", now);
+  gift.winnerId = taker.id;
+  (lot.trades ??= []).push({ giftId: gift.id, from: owner.id, to: taker.id, price });
+  // this trade may have used up the last chance for another one
+  lot.offers = lot.offers.filter((id) => id !== gift.id && canOffer(doc, doc.gifts.find((g) => g.id === id)!));
+  pushFeed(doc, `${taker.name} took lot #${gift.number} from ${owner.name} for ${price} ${doc.settings.tokenName}`, "🔁", now);
+}
+
 // ---------------------------------------------------------------- auction: timing
 
 export type Phase = "open" | "once" | "twice" | "thrice" | "ended";
@@ -397,7 +471,8 @@ export function lotTiming(doc: EventDoc, lot: Lot) {
   const opening = Math.max(0, s.openingSecs * 1000 - step);
   const naturalEnd = (last ? last.at : lot.startedAt + opening) + 4 * step;
   // every lot gets an equal share of the evening, and never less than a lot without bids takes
-  const limit = Math.max(AUCTION_MS / doc.auction.order.length - s.revealSecs * 1000, opening + 4 * step);
+  const afterSale = s.revealSecs * 1000 + (s.oneWinPerPerson ? TRADE_MS : 0);
+  const limit = Math.max(AUCTION_MS / doc.auction.order.length - afterSale, opening + 4 * step);
   const limitAt = lot.startedAt + limit;
   const endAt = Math.min(naturalEnd, limitAt);
   // counting back from the end lets "going once, twice, three times" finish on time when the limit cuts in
@@ -470,6 +545,7 @@ function settleLot(doc: EventDoc, lot: Lot, at: number) {
     addLedger(doc, p.id, -b.amount, `Won lot #${gift.number}`, "purchase", at);
     lot.outcome = "sold";
     lot.settledAt = at;
+    if (doc.gifts.some((g) => canOffer(doc, g))) lot.tradeUntil = at + doc.settings.revealSecs * 1000 + TRADE_MS;
     pushFeed(doc, `${p.name} won lot #${gift.number} for ${b.amount} ${doc.settings.tokenName}`, "🎉", at);
     return;
   }
@@ -533,8 +609,8 @@ export function tick(doc: EventDoc, now = Date.now()): boolean {
       changed = true;
       continue;
     }
-    // settled: move on after the reveal pause
-    const nextAt = lot.settledAt + doc.settings.revealSecs * 1000;
+    // settled: move on after the reveal pause and the trade window
+    const nextAt = lot.tradeUntil ?? lot.settledAt + doc.settings.revealSecs * 1000;
     if (!doc.settings.autoAdvance || now < nextAt) return changed;
     a.history.push(lot);
     a.current = undefined;
@@ -588,6 +664,7 @@ export function resumeAuction(doc: EventDoc, now = Date.now()) {
     a.current.startedAt += shift;
     for (const b of a.current.bids) b.at += shift;
     if (a.current.settledAt) a.current.settledAt += shift;
+    if (a.current.tradeUntil) a.current.tradeUntil += shift;
   }
   a.status = "running";
   a.pausedAt = undefined;
@@ -628,8 +705,8 @@ export function undoLastBid(doc: EventDoc, now = Date.now()) {
 }
 
 export function resetAuction(doc: EventDoc, now = Date.now()) {
-  // refund purchases and clear outcomes
-  doc.ledger = doc.ledger.filter((e) => e.kind !== "purchase");
+  // undo every payment, trades included, and clear outcomes
+  doc.ledger = doc.ledger.filter((e) => e.kind !== "purchase" && e.kind !== "refund");
   for (const g of doc.gifts) {
     g.status = "waiting";
     g.winnerId = undefined;

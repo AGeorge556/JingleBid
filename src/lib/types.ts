@@ -84,6 +84,17 @@ export interface Lot {
   bids: Bid[];
   settledAt?: number;
   outcome?: "sold" | "passed";
+  // trade window after the sale, only when a trade is possible
+  tradeUntil?: number;
+  offers?: ID[]; // gift ids up for trade
+  trades?: Trade[];
+}
+
+export interface Trade {
+  giftId: ID;
+  from: ID;
+  to: ID;
+  price: number;
 }
 
 export type AuctionStatus = "setup" | "running" | "paused" | "finale" | "done";

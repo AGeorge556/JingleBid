@@ -154,6 +154,7 @@ Exclusions affect person draws only.
 | A8 | Hints unlock over time; the bringer appears when sold. What the gift is stays secret until it is unwrapped | Live |
 | A9 | Bids are timed in the order they are accepted | Live |
 | A10 | The whole auction fits in about 45 minutes, through a time limit per lot | Live |
+| A11 | Trade window: after a sale, a winner can give up their gift to someone who has none | Live |
 
 **Exact rules**
 
@@ -165,10 +166,20 @@ sold screen 10 s, a new hint every 8 s.
 - Coins are charged only when the lot is won.
 - At the end, leftover gifts are matched so the most people possible get one, at price 0.
 - The server owns the clock. Screens only draw it.
-- Limit per lot = 45 minutes / number of lots, minus the sold screen. With 17 gifts that is about 149 s,
-  with 29 about 83 s, with 35 about 67 s. The TV and phones show the last 30 s, and the top bid wins when it
-  runs out. Pauses don't count. A limit is never shorter than a lot without bids, so more than about 64 lots
+- Limit per lot = 45 minutes / number of lots, minus the sold screen and the trade window. With 17 gifts that
+  is about 119 s, with 29 about 53 s, with 35 about 37 s. The TV and phones show the last 30 s (the last third, when
+  lots are short), and the top bid wins when it runs out. Pauses don't count. A limit is never shorter than a lot without bids, so more than 37 lots
   take longer than 45 minutes.
+
+**Trading (Andrew, 2026-12-13).** Gifts are bought blind, so a winner who doesn't like theirs can trade it:
+- After the sold screen, a 30 s window opens. Any gift won so far can be offered, not only the last one.
+- The offer shows on the TV and the phones. The first person to tap "Take it" gets it.
+- The taker must have no gift yet, be in the gift's group, not have brought it, and have the coins.
+- The taker pays what the owner paid. The owner gets those coins back and bids again in later lots.
+- A trade is refused when the owner could no longer win another gift, or someone else would lose their chance of
+  one. When no trade is possible at the sale, no window opens.
+- The host can skip the window, pause and resume. A pause freezes the window.
+- Trading needs "one gift per person". The app still never says what a gift is.
 
 ### 5.8 TV
 | ID | Requirement | Status |
@@ -230,7 +241,8 @@ adds the trip to the server: a bid was answered in 0.43 s at p95. So M4 is close
 Three such runs together, with their setup, made the development database send 77 MB.
 
 A full auction, 13 December, on 3 local servers: 35 phones, 35 lots and 869 bids took 39.6 minutes. Everyone got a gift,
-nothing failed, and the database sent 239 MB.
+nothing failed, and the database sent 239 MB. That was before trading. The same test with trading took 43.9 minutes:
+563 bids, 184 trades, everyone got one gift, nothing failed, and the database sent 291 MB.
 
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
@@ -297,7 +309,6 @@ None of these blocks R1. The default is what I build if there is no answer.
 - **Q24.** Is the venue Wi-Fi good enough for 35 phones, or will people use mobile data? *Default: assume a mix.*
 - **Q9.** One gift each? *Default: yes, because the labels are one per person.*
 - **Q20.** Do people bid only on gifts for their own side (girls on "for a girl")? *Default: yes, as today.*
-- **Q22.** Can a winner swap or steal gifts afterwards? *Default: no.*
 - **Q23.** Are gag gifts welcome, and is the winner warned? *Default: yes. The app doesn't warn anyone: the winner finds out by unwrapping it.*
 - **Q6.** Keep the dark green, gold and red look? *Default: keep.*
 - **Q16.** What are accounts for? *Default: hosts only, to find and recover their events. Guests never need one.*
@@ -329,4 +340,5 @@ None of these blocks R1. The default is what I build if there is no answer.
 | 2026-12-13 | New guests must pick a PIN | Claude |
 | 2026-12-13 | Stay on Neon. The night needs under 1 GB of its 5 GB a month, and Supabase's free plan also stops at 5 GB | Claude |
 | 2026-12-13 | After the bidding, don't say what the gift is | Andrew |
+| 2026-12-13 | Add a trade window after each sale, inside the 45 minutes | Andrew |
 | 2026-12-13 | Read as: no screen shows it, including the winner's phone, the final list and the host page. Who brought it still appears | Claude |

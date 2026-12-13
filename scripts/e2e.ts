@@ -107,7 +107,7 @@ async function main() {
   const own = fin.auction.sold.filter((g: J) => { const raw = gifts.find((x: J) => x.id === g.id); return raw?.broughtBy && raw.broughtBy === g.winnerId; });
   ok(own.length === 0, "nobody won their own gift");
   const tvEnd = await get(`/api/e/${code}?tv=1`);
-  ok(tvEnd.auction.sold.every((g: J) => g.title), "TV shows titles once sold");
+  ok(tvEnd.auction.sold.every((g: J) => g.broughtBy) && !JSON.stringify(tvEnd).includes("Gift from"), "TV shows who brought each gift, never what it is");
   console.log(fails ? `${fails} FAILURES` : "ALL E2E CHECKS PASSED");
   console.log("CODE", code);
   process.exit(fails ? 1 : 0);

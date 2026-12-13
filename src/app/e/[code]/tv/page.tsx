@@ -245,7 +245,7 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
       if (phase === "sold") {
         sfx.gavel();
         setTimeout(() => sfx.fanfare(), 250);
-        say(`Sold, to ${person(top?.pid)?.name ?? "the winner"}, for ${top?.amount ?? 0}! It's ${lot.gift.title ?? "a surprise"}!`, s.voice);
+        say(`Sold, to ${person(top?.pid)?.name ?? "the winner"}, for ${top?.amount ?? 0}!`, s.voice);
         const end = Date.now() + 1800;
         (function frame() {
           confetti({ particleCount: 7, angle: 60, spread: 70, origin: { x: 0 }, colors: ["#ffd25a", "#e5323b", "#ffffff", "#1a5e43"] });
@@ -284,24 +284,16 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
           {group && <div className="chip text-[1.4vw]! px-[1vw]! py-[0.3vw]!">{group.emoji} For {group.label}</div>}
         </div>
         <div className="flex-1 grid place-items-center">
-          {sold || (passed && false) ? (
-            <div className="text-center pop">
-              <div className="text-[1.8vw] muted">It&apos;s…</div>
-              <div className="font-display text-[4.6vw] font-bold text-gold-300 glow leading-tight">{lot.gift.title}</div>
-              {lot.gift.description && <div className="text-[1.6vw] muted mt-[0.5vw]">{lot.gift.description}</div>}
-              {lot.gift.broughtBy && (
-                <div className="mt-[1.5vw] text-[1.7vw] flex items-center justify-center gap-[0.8vw]">
-                  Brought by <Avatar p={person(lot.gift.broughtBy)} size={44} /> <b>{person(lot.gift.broughtBy)?.name}</b>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="text-center">
-              <div className={`text-[11vw] leading-none ${phase === "thrice" ? "shake" : ""}`}>🎁</div>
-              <div className="font-display text-[8vw] font-bold leading-none mt-[0.5vw]">#{lot.gift.number}</div>
-              {lot.gift.wrapping && <div className="text-[1.7vw] muted mt-[0.5vw]">🎀 {lot.gift.wrapping}</div>}
-            </div>
-          )}
+          <div className="text-center">
+            <div className={`text-[11vw] leading-none ${phase === "thrice" ? "shake" : ""}`}>🎁</div>
+            <div className="font-display text-[8vw] font-bold leading-none mt-[0.5vw]">#{lot.gift.number}</div>
+            {lot.gift.wrapping && <div className="text-[1.7vw] muted mt-[0.5vw]">🎀 {lot.gift.wrapping}</div>}
+            {lot.gift.broughtBy && (
+              <div className="mt-[1.5vw] text-[1.7vw] flex items-center justify-center gap-[0.8vw] pop">
+                Brought by <Avatar p={person(lot.gift.broughtBy)} size={44} /> <b>{person(lot.gift.broughtBy)?.name}</b>
+              </div>
+            )}
+          </div>
         </div>
         {!sold && lot.gift.hintsTotal > 0 && (
           <div className="grid grid-cols-3 gap-[1vw]">
@@ -440,7 +432,7 @@ function DoneScene({ v }: { v: EventView }) {
             <Avatar p={person(g.winnerId)} size={48} />
             <div className="min-w-0">
               <div className="font-bold text-[1.5vw] truncate">{person(g.winnerId)?.name}</div>
-              <div className="text-[1.2vw] truncate"><span className="text-gold-300">#{g.number}</span> {g.title}</div>
+              <div className="text-[1.2vw] truncate"><span className="text-gold-300">Lot #{g.number}</span></div>
               <div className="text-[1vw] muted truncate">from {person(g.broughtBy)?.name}{g.price ? ` · ${g.price}` : " · Santa's choice"}</div>
             </div>
           </div>

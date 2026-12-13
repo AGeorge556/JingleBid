@@ -29,8 +29,10 @@ coins they earned in party games. It runs itself, so nobody has to be the auctio
 5. **Start**: copy the invite message and send it to the group chat. Each person opens it, types or taps
    their name and picks a PIN, which they need to open the app again on another phone or browser.
    Five wrong PINs lock a name for 10 minutes; a personal link from **People** still works.
-6. People look at the **Ideas** tab (shops in Egypt, a fixed list in `src/lib/ideas.ts`), fill their wishlist and register their gift in **My gift**: a secret title (only revealed when
-   sold), up to 3 hints that unlock one by one on the TV, and what the wrapping looks like.
+6. People look at the **Ideas** tab (shops in Egypt, a fixed list in `src/lib/ideas.ts`), fill their
+   wishlist and register their gift in **My gift**: a secret title, up to 3 hints that unlock one by one
+   on the TV, and what the wrapping looks like. The app never shows the title to anyone else, even after
+   the sale: the winner finds out by unwrapping it.
 
 **On the night**
 1. Put the gifts on a table and write the lot number from the **Gifts** tab on each one.

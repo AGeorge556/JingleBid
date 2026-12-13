@@ -227,6 +227,9 @@ Speed on real Vercel servers, 13 December, from a PC in Egypt: 35 phones, the ho
 A bid showed on the TV in 0.77 s at p95 (M4 asks for under 1 s) and nothing failed. Before the bid check was shared
 between screens and the TV polled twice as often, it took 1.73 s (on a busier PC).
 
+A full auction, 13 December, on 3 local servers: 35 phones, 35 lots and 869 bids took 39.6 minutes. Everyone got a gift,
+nothing failed, and the database sent 239 MB.
+
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
 | D6 | The host can open any guest's personal link, so "hidden from host" rests on trust | Weakens the secret | P2 | Say so in the app |

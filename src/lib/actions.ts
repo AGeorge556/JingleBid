@@ -1,7 +1,7 @@
 // Every write goes through here: one action = one locked transaction on the event document.
 import type { EventDoc, Gift, ID, Participant, Settings } from "./types";
 import {
-  GameError, addParticipant, mustP, findP, pushFeed, addLedger, runDraw, openSelfDraw, drawLabel, applyDrawToGift, startAuction, pauseAuction,
+  GameError, addParticipant, mustP, findP, pushFeed, addLedger, runDraw, openSelfDraw, drawLabel, applyDrawToGift, startAuction, giftShortage, pauseAuction,
   resumeAuction, placeBid, undoLastBid, resetAuction, nextLotNow, skipLot, sellNow, renumberGifts, tick, balance,
 } from "./game";
 import { newId, clampStr, clampInt, safeUrl, hashPin, shuffle, EMOJIS } from "./util";
@@ -205,7 +205,8 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
       if (g && g.broughtBy !== pid && !actor.admin) throw new GameError("That's not your gift.", 403);
       if (g && g.status !== "waiting") throw new GameError("This gift is already in the auction.");
       if (!g) {
-        if (!actor.admin && doc.gifts.filter((x) => x.broughtBy === pid).length >= 2) throw new GameError("Two gifts per person max.");
+        // the host can still add a spare gift for someone
+        if (!actor.admin && doc.gifts.some((x) => x.broughtBy === pid)) throw new GameError("You already registered your gift. Edit that one instead.");
         g = { id: newId("gf_"), number: 0, broughtBy: pid, title: "", hints: [], status: "waiting", createdAt: now };
         doc.gifts.push(g);
         renumberGifts(doc);
@@ -248,7 +249,7 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
       const patch = (input.settings ?? {}) as Partial<Settings>;
       const next: Settings = { ...s };
       for (const [k, v] of Object.entries(patch) as [keyof Settings, unknown][]) {
-        if (!(k in s)) continue;
+        if (!(k in s) && k !== "partyDate") continue; // a new event has no date yet
         const cur = s[k];
         if (typeof cur === "number") {
           const [lo, hi] = SETTING_LIMITS[k] ?? [0, 1_000_000];
@@ -504,6 +505,10 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
     }
     case "startAuction":
       requireAdmin(actor);
+      if (doc.auction.status === "setup" && !input.anyway) {
+        const shortage = doc.gifts.length ? giftShortage(doc) : undefined;
+        if (shortage) throw new GameError(shortage, 409);
+      }
       startAuction(doc, now);
       return;
     case "pauseAuction":

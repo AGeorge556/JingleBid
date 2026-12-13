@@ -128,7 +128,7 @@ export function useEvent(code: string, opts: UseEventOpts) {
   }, [enabled, interval, refresh]);
 
   const act = useCallback(
-    async (action: Record<string, unknown> & { type: string }): Promise<{ ok: boolean; error?: string; result?: Record<string, unknown> }> => {
+    async (action: Record<string, unknown> & { type: string }): Promise<{ ok: boolean; error?: string; status?: number; result?: Record<string, unknown> }> => {
       const sentAt = Date.now();
       try {
         const r = await fetch(`/api/e/${code}`, {
@@ -137,7 +137,7 @@ export function useEvent(code: string, opts: UseEventOpts) {
           body: JSON.stringify({ k: opts.k, a: opts.a, tv: opts.tv, action }),
         });
         const j = await r.json();
-        if (!r.ok) return { ok: false, error: j.error || "That didn't work." };
+        if (!r.ok) return { ok: false, error: j.error || "That didn't work.", status: r.status };
         accept(j.view, sentAt);
         return { ok: true, result: j.result };
       } catch {
@@ -148,6 +148,13 @@ export function useEvent(code: string, opts: UseEventOpts) {
   );
 
   return { view, error, status, act, refresh, serverNow: () => Date.now() + offset.current };
+}
+
+/** Starts the auction. If someone would go home without a gift, the host sees who and decides. */
+export async function startAuction(act: ReturnType<typeof useEvent>["act"]) {
+  const r = await act({ type: "startAuction" });
+  if (r.status !== 409) return r;
+  return confirm(`${r.error}\n\nStart the auction anyway?`) ? act({ type: "startAuction", anyway: true }) : { ok: true };
 }
 
 /** Re-renders every `ms` so countdowns move smoothly. */

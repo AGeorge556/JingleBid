@@ -2,7 +2,7 @@
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import confetti from "canvas-confetti";
-import { useEvent, useKeys, useTicker, countdownParts } from "@/lib/client";
+import { startAuction, useEvent, useKeys, useTicker, countdownParts } from "@/lib/client";
 import type { EventView, PersonView } from "@/lib/view";
 import { Avatar, Coins, Logo, Qr, Snow } from "@/components/ui";
 import { lotClock, PHASE_LABEL, type ClientPhase } from "@/components/lot";
@@ -132,7 +132,7 @@ function TvRemote({ v, act }: { v: EventView; act: ReturnType<typeof useEvent>["
     <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 opacity-40 hover:opacity-100 transition">
       {open && (
         <div className="card p-3 flex flex-col gap-2 text-sm">
-          {a.status === "setup" && <button className="btn btn-gold btn-sm" onClick={() => act({ type: "startAuction" })}>Start auction</button>}
+          {a.status === "setup" && <button className="btn btn-gold btn-sm" onClick={() => startAuction(act)}>Start auction</button>}
           {a.status === "running" && <button className="btn btn-ghost btn-sm" onClick={() => act({ type: "pauseAuction", note: "Intermission" })}>Pause</button>}
           {a.status === "paused" && <button className="btn btn-gold btn-sm" onClick={() => act({ type: "resumeAuction" })}>Resume</button>}
           {a.status === "running" && !v.settings.autoAdvance && a.lot?.settledAt && <button className="btn btn-gold btn-sm" onClick={() => act({ type: "nextLot" })}>Next lot</button>}

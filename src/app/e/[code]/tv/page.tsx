@@ -5,7 +5,7 @@ import confetti from "canvas-confetti";
 import { startAuction, useEvent, useKeys, useTicker, countdownParts } from "@/lib/client";
 import type { EventView, PersonView } from "@/lib/view";
 import { Avatar, Coins, Logo, Qr, Snow } from "@/components/ui";
-import { lotClock, PHASE_LABEL, type ClientPhase } from "@/components/lot";
+import { lastCall, lotClock, PHASE_LABEL, type ClientPhase } from "@/components/lot";
 
 // ------------------------------------------------------------------ sound + voice
 
@@ -209,9 +209,10 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
   const clock = lot ? lotClock(lot, now) : null;
   const phase: ClientPhase | "none" = clock?.phase ?? "none";
   const top = lot?.bids[lot.bids.length - 1];
+  const secsLeft = lot && lastCall(lot, now);
 
   // sound / voice / confetti side effects keyed on changes
-  const last = useRef<{ lotId?: string; phase?: string; bidId?: string; paused?: boolean }>({});
+  const last = useRef<{ lotId?: string; phase?: string; bidId?: string; paused?: boolean; lastCallLot?: string }>({});
   useEffect(() => {
     const L = last.current;
     if (a.status === "paused" && !L.paused) say(`Let's take a break. ${a.pauseNote ?? ""}`, s.voice);
@@ -230,6 +231,12 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
       sfx.bid();
       say(`${top.amount}, ${person(top.pid)?.name ?? ""}`, s.voice);
       L.bidId = top.id;
+    }
+    if (secsLeft && L.lastCallLot !== lot.gift.id) {
+      sfx.tick();
+      say(`Last ${secsLeft} seconds! The top bid wins.`, s.voice);
+      L.lastCallLot = lot.gift.id;
+      L.phase = phase; // one announcement at a time
     }
     if (L.phase !== phase) {
       if (phase === "once") { sfx.tick(); say("Going once", s.voice); }
@@ -320,6 +327,7 @@ function AuctionScene({ v, now, sfx }: { v: EventView; now: number; sfx: Sfx }) 
               })}
             </div>
           )}
+          {secsLeft && <div className="text-[1.8vw] text-gold-300 font-bold tabular-nums mt-[1vw]">Last {secsLeft}s. The top bid wins!</div>}
           {passed && <div className="text-[1.8vw] muted mt-[1vw]">Santa will place this one at the end 🎅</div>}
           {sold && clock.untilNext !== undefined && <div className="text-[1.4vw] muted mt-[1vw]">Next lot in {Math.ceil(clock.untilNext / 1000)}s</div>}
         </div>

@@ -40,6 +40,7 @@ coins they earned in party games. It runs itself, so nobody has to be the auctio
    everyone's phone instantly. Use "Give or take coins" for bonuses.
 4. In **Auction** press **Start auction**. Each lot opens for 20 seconds, then the TV counts
    "going once… twice… three times… SOLD!" every 4 seconds. Any bid restarts the count.
+   Each lot also has a time limit, so the whole auction takes about 45 minutes at most.
 5. The app keeps it fair by itself: one gift per person, nobody wins their own gift, only the
    matching group bids on each lot, and it blocks any bid that would leave someone without a gift.
    Lots nobody bids on are handed out at the end ("Santa's choice").

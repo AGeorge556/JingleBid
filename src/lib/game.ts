@@ -388,13 +388,20 @@ export function bidBlock(doc: EventDoc, gift: Gift, p: Participant): BidBlock | 
 export type Phase = "open" | "once" | "twice" | "thrice" | "ended";
 const PHASES: Phase[] = ["open", "once", "twice", "thrice"];
 
+const AUCTION_MS = 45 * 60_000; // how long the whole auction may take, not counting pauses
+
 export function lotTiming(doc: EventDoc, lot: Lot) {
   const s = doc.settings;
   const step = s.stepSecs * 1000;
   const last = lot.bids[lot.bids.length - 1];
-  const base = last ? last.at : lot.startedAt + Math.max(0, s.openingSecs * 1000 - step);
-  const endAt = base + 4 * step;
-  return { base, step, endAt };
+  const opening = Math.max(0, s.openingSecs * 1000 - step);
+  const naturalEnd = (last ? last.at : lot.startedAt + opening) + 4 * step;
+  // every lot gets an equal share of the evening, and never less than a lot without bids takes
+  const limit = Math.max(AUCTION_MS / doc.auction.order.length - s.revealSecs * 1000, opening + 4 * step);
+  const limitAt = lot.startedAt + limit;
+  const endAt = Math.min(naturalEnd, limitAt);
+  // counting back from the end lets "going once, twice, three times" finish on time when the limit cuts in
+  return { base: endAt - 4 * step, step, endAt, limitAt };
 }
 
 export function lotPhase(doc: EventDoc, lot: Lot, now: number): Phase {
@@ -614,7 +621,7 @@ export function undoLastBid(doc: EventDoc, now = Date.now()) {
   const lot = doc.auction.current;
   if (!lot || lot.settledAt || !lot.bids.length) throw new GameError("There's no bid to undo.");
   lot.bids.pop();
-  // give the room a fresh countdown
+  // give the room a fresh countdown, as far as the lot's time limit allows
   const last = lot.bids[lot.bids.length - 1];
   if (last) last.at = now;
   else lot.startedAt = now;

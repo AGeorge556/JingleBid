@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useEvent, useKeys, useTicker, countdownParts, fmtTime } from "@/lib/client";
 import type { EventView, MeView, PersonView, WishView } from "@/lib/view";
 import { Avatar, Coins, Empty, Field, Logo, Modal, Snow, useToast } from "@/components/ui";
-import { lotClock, PHASE_LABEL } from "@/components/lot";
+import { lastCall, lotClock, PHASE_LABEL } from "@/components/lot";
 import { IdeasTab } from "@/components/ideas";
 
 type Act = ReturnType<typeof useEvent>["act"];
@@ -444,6 +444,7 @@ function AuctionTab({ v, me, run, serverNow }: { v: EventView; me: MeView; run: 
   if (!lot) return <Empty icon="⏳" title="Next lot coming up…" />;
   const now = serverNow();
   const c = lotClock(lot, now);
+  const secsLeft = lastCall(lot, now);
   const top = lot.bids[lot.bids.length - 1];
   const iAmTop = top?.pid === me.id;
   const group = v.groups.find((g) => g.id === lot.gift.forGroupId);
@@ -482,6 +483,7 @@ function AuctionTab({ v, me, run, serverNow }: { v: EventView; me: MeView; run: 
         )}
         <div className="mt-4">
           <div className={`font-display text-2xl font-bold ${c.phase === "sold" ? "text-gold-300 glow" : c.phase === "open" ? "" : "text-berry-500"}`}>{PHASE_LABEL[c.phase]}</div>
+          {secsLeft && <div className="text-gold-300 font-bold tabular-nums">Last {secsLeft}s. The top bid wins!</div>}
           {!closed && (
             <div className="h-2 bg-white/10 rounded-full mt-2 overflow-hidden">
               <div className="h-full bg-gold-400 transition-[width] duration-150" style={{ width: `${Math.min(100, c.stepFrac * 100)}%` }} />

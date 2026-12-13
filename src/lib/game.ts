@@ -326,6 +326,24 @@ function giftlessPeople(doc: EventDoc): Participant[] {
   return doc.participants.filter((p) => !w.has(p.id));
 }
 
+/** Why someone would go home without a gift if the auction started now. undefined = there's a gift for everyone. */
+export function giftShortage(doc: EventDoc): string | undefined {
+  const people = giftlessPeople(doc);
+  const short = people.length - maxMatching(doc, people, openGifts(doc)).size;
+  if (!short) return undefined;
+  const lines = [`${short} ${short === 1 ? "person" : "people"} would go home without a gift.`];
+  const missing = people.filter((p) => !doc.gifts.some((g) => g.broughtBy === p.id)).map((p) => p.name);
+  if (missing.length) lines.push(`No gift registered by: ${missing.join(", ")}.`);
+  if (doc.settings.drawMode === "group" && doc.settings.groupLock) {
+    for (const g of doc.groups) {
+      const members = people.filter((p) => p.groupId === g.id).length;
+      const gifts = openGifts(doc).filter((x) => x.forGroupId === g.id).length;
+      if (gifts < members) lines.push(`Gifts for ${g.name}: ${gifts} of ${members}.`);
+    }
+  }
+  return lines.join("\n");
+}
+
 export type BidBlock =
   | "won"
   | "own"

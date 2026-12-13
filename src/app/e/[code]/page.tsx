@@ -683,7 +683,7 @@ function GiftTab({ v, me, run }: { v: EventView; me: MeView; run: Run }) {
           </div>
         ),
       )}
-      {editing === "new" ? <GiftForm v={v} run={run} onDone={() => setEditing(null)} /> : me.gifts.length < 2 && <button className="btn btn-ghost w-full" onClick={() => setEditing("new")}>+ {me.gifts.length ? "Add a gag gift too" : "Register my gift"}</button>}
+      {editing === "new" ? <GiftForm v={v} run={run} onDone={() => setEditing(null)} /> : !me.gifts.length && <button className="btn btn-ghost w-full" onClick={() => setEditing("new")}>+ Register my gift</button>}
     </div>
   );
 }

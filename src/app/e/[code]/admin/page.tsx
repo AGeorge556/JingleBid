@@ -1,7 +1,7 @@
 "use client";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useEvent, useKeys, useTicker, fmtTime } from "@/lib/client";
+import { startAuction, useEvent, useKeys, useTicker, fmtTime } from "@/lib/client";
 import type { EventView, AdminExtras } from "@/lib/view";
 import type { Settings } from "@/lib/types";
 import { Avatar, Coins, Field, Logo, Qr, Toggle, useToast } from "@/components/ui";
@@ -39,6 +39,10 @@ export default function AdminPage() {
     if (!r.ok) toast.error(r.error!);
     else if (okMsg) toast.ok(okMsg);
     return r.ok;
+  };
+  const start = async () => {
+    const r = await startAuction(ev.act);
+    if (!r.ok) toast.error(r.error!);
   };
   const tabs: [Tab, string][] = [
     ["start", "🏁 Start"],
@@ -78,7 +82,7 @@ export default function AdminPage() {
         {tab === "draw" && <DrawTab v={v} ad={v.admin} run={run} />}
         {tab === "gifts" && <GiftsTab v={v} ad={v.admin} run={run} />}
         {tab === "coins" && <CoinsTab v={v} ad={v.admin} run={run} />}
-        {tab === "auction" && <AuctionTab v={v} ad={v.admin} run={run} serverNow={ev.serverNow} />}
+        {tab === "auction" && <AuctionTab v={v} ad={v.admin} run={run} start={start} serverNow={ev.serverNow} />}
         {tab === "settings" && <SettingsTab v={v} run={run} act={ev.act} />}
       </div>
       {toast.node}
@@ -630,7 +634,7 @@ function CoinsTab({ v, ad, run }: { v: EventView; ad: AdminExtras; run: Run }) {
 
 // ------------------------------------------------------------------ auction control
 
-function AuctionTab({ v, ad, run, serverNow }: { v: EventView; ad: AdminExtras; run: Run; serverNow: () => number }) {
+function AuctionTab({ v, ad, run, start, serverNow }: { v: EventView; ad: AdminExtras; run: Run; start: () => void; serverNow: () => number }) {
   useTicker(250);
   const a = v.auction;
   const lot = a.lot;
@@ -658,7 +662,7 @@ function AuctionTab({ v, ad, run, serverNow }: { v: EventView; ad: AdminExtras; 
         sub={`${a.done} of ${a.total} lots done`}
         right={
           a.status === "setup" ? (
-            <button className="btn btn-primary" disabled={!a.total} onClick={() => run({ type: "startAuction" }, "Auction started")}>▶ Start auction</button>
+            <button className="btn btn-primary" disabled={!a.total} onClick={start}>▶ Start auction</button>
           ) : a.status === "running" ? (
             <button className="btn btn-ghost" onClick={() => run({ type: "pauseAuction", note })}>⏸ Pause</button>
           ) : a.status === "paused" ? (

@@ -76,7 +76,7 @@ When two ideas conflict, the higher one wins.
 | E1 | Create an event with a host name and an event name, no account | Live |
 | E2 | 6-character join code without look-alike characters (0/O, 1/I) | Live |
 | E3 | Separate secret keys for the host and for each guest | Live |
-| E4 | Set budget, currency and party date | Live |
+| E4 | Set budget, currency and party date | Live (until 2026-12-13 a new event ignored the date) |
 | E5 | The host can recover a lost host link | New (Q16) |
 | E6 | Delete an event and everything in it | New (Q18) |
 | E7 | Rehearsal with sample guests and gifts | Live |
@@ -127,10 +127,10 @@ Exclusions affect person draws only.
 | ID | Requirement | Status |
 |---|---|---|
 | G1 | Register a secret title, description, wrapping, up to 3 hints, gag flag | Live |
-| G2 | One gift per guest, so gifts match labels (today the app allows 2) | Fix (Q9) |
+| G2 | One gift per guest, so gifts match labels. The host can add a spare one for someone | Live |
 | G3 | Stable lot numbers to write on the real gifts | Live |
 | G4 | Host registers a gift for someone else | Live |
-| G5 | Warn before Start when there are fewer gifts than people | Fix (D4) |
+| G5 | Warn before Start, with names, when someone would go home without a gift | Live |
 
 ### 5.6 Coins and games
 | ID | Requirement | Status |
@@ -207,7 +207,7 @@ sign-out. It gets no work before the party. Q16 decides its future.
 
 ## 8. Known problems
 
-D1 to D5 were reproduced against the engine on 2026-12-12. D1, D2, D3 and D5 were fixed on 2026-12-13 and have checks in `scripts/sim.ts`.
+D1 to D5 were reproduced against the engine on 2026-12-12, fixed on 2026-12-13, and have checks in `scripts/sim.ts`.
 
 D7 was fixed on 2026-12-13. Measured with `scripts/load.ts`: 35 phones, the host and a TV, a 90 KB event, local Postgres.
 
@@ -222,7 +222,6 @@ The old code would have used the whole 5 GB month in about 22 minutes of auction
 
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
-| D4 | The auction starts with fewer gifts than people, with no warning | Someone gets nothing, against principle 4 | **P0** | Warn with names, and let the host choose |
 | D6 | The host can open any guest's personal link, so "hidden from host" rests on trust | Weakens the secret | P2 | Say so in the app |
 | D8 | The party test stops at 240 s and fails against a distant database | False alarms | P1 | Wait for the end of the auction, with a generous limit |
 | D9 | Tests don't run automatically on a pull request | A break can reach production | P1 | Run build, lint and engine tests on every PR |

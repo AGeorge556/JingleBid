@@ -120,6 +120,36 @@ for (let run = 0; run < 200; run++) {
   assert(buildView(doc, "tv", undefined, 1).wishlists![sara.pid][0].reserved === undefined, "keyless view hides reservations");
   assert(buildView(doc, "player", host.id, 1).wishlists![sara.pid][0].reserved === "me", "the buyer still sees their reservation");
 }
+// D4: the host is told who has no gift before the auction starts
+{
+  const { doc, host } = createEvent("Short", "Host", 0);
+  const admin = { admin: true };
+  const [guys, girls] = doc.groups;
+  host.groupId = guys.id;
+  for (const [name, groupId] of [["Mina", guys.id], ["Sara", girls.id], ["Nour", girls.id]]) joinEvent(doc, { type: "join", name, pin: "1234", groupId }, 0);
+  runDraw(doc, 0);
+  const gift = (p: { id: string }) => applyAction(doc, { admin: false, pid: p.id }, { type: "saveGift", title: "Mug" }, 0);
+  const tryStart = (input = {}) => { try { applyAction(doc, admin, { type: "startAuction", ...input }, 0); return ""; } catch (e) { return `${(e as GameError).status} ${(e as Error).message}`; } };
+  const [h, mina, sara, nour] = doc.participants;
+  gift(h); gift(mina); gift(sara);
+  const warning = tryStart();
+  assert(warning.startsWith("409 1 person would go home without a gift.") && warning.includes("No gift registered by: Nour."), `the host is warned with names: ${warning}`);
+  assert(doc.auction.status === "setup", "the warning comes before the start");
+  let second = ""; try { gift(sara); } catch (e) { second = (e as Error).message; }
+  assert(second.startsWith("You already registered your gift"), "a guest registers one gift");
+  // as many gifts as people, but too many for one side
+  gift(nour);
+  const forGirls = doc.gifts.find((g) => g.forGroupId === girls.id)!;
+  forGirls.forGroupId = guys.id;
+  assert(tryStart().includes("Gifts for Girls: 1 of 2."), `the host is warned when one side is short: ${tryStart()}`);
+  assert(tryStart({ anyway: true }) === "" && doc.auction.status === "running", "the host can start anyway");
+}
+// A party date can be set on an event that never had one
+{
+  const { doc } = createEvent("Date", "Host", 0);
+  applyAction(doc, { admin: true }, { type: "updateSettings", settings: { partyDate: "2026-12-18T18:00:00.000Z" } }, 0);
+  assert(doc.settings.partyDate === "2026-12-18T18:00:00.000Z", "the party date is saved");
+}
 // D5: a late bid never brings the end of the lot forward
 {
   const { doc } = createEvent("Late", "Host", 0);

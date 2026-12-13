@@ -1,5 +1,8 @@
 // Engine simulation: draw, gifts, tokens, a full auction with random bidders and a fake clock.
-import { createEvent, runDraw, startAuction, tick, placeBid, balance, bidBlock, GameError, drawPeople } from "../src/lib/game";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createEvent, runDraw, startAuction, tick, placeBid, balance, bidBlock, lotTiming, GameError, drawPeople } from "../src/lib/game";
 import { applyAction, joinEvent } from "../src/lib/actions";
 import { buildView } from "../src/lib/view";
 
@@ -117,6 +120,40 @@ for (let run = 0; run < 200; run++) {
   assert(buildView(doc, "tv", undefined, 1).wishlists![sara.pid][0].reserved === undefined, "keyless view hides reservations");
   assert(buildView(doc, "player", host.id, 1).wishlists![sara.pid][0].reserved === "me", "the buyer still sees their reservation");
 }
+// D5: a late bid never brings the end of the lot forward
+{
+  const { doc } = createEvent("Late", "Host", 0);
+  applyAction(doc, { admin: true }, { type: "seedDemo" }, 0);
+  doc.settings.groupLock = false;
+  startAuction(doc, 0);
+  const brought = doc.gifts.find((g) => g.id === doc.auction.current!.giftId)!.broughtBy;
+  const [first, second] = doc.participants.filter((p) => p.id !== brought);
+  placeBid(doc, first.id, 5, 12_000);
+  const before = lotTiming(doc, doc.auction.current!).endAt;
+  placeBid(doc, second.id, 10, 10_000); // from a server whose clock is 2 s behind
+  assert(lotTiming(doc, doc.auction.current!).endAt >= before, "a late bid doesn't shorten the countdown");
+}
+// D5: an action is timed when its turn comes, not when it starts waiting
+async function checkWaitingActions() {
+  for (const k of ["DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "VERCEL"]) delete process.env[k];
+  process.env.JB_DATA_DIR = mkdtempSync(path.join(tmpdir(), "jb-sim-"));
+  const { getStore } = await import("../src/lib/store");
+  const { act } = await import("../src/lib/server");
+  const { doc, host } = createEvent("Queue", "Host");
+  await getStore().create(doc);
+  let released = 0;
+  const ahead = getStore().update(doc.code, () => {
+    const start = Date.now();
+    while (Date.now() < start + 50); // someone else holds the lock
+    released = Date.now();
+    return { result: null, changed: false };
+  });
+  const mine = act(doc.code, { k: host.key, action: { type: "ping" } });
+  await Promise.all([ahead, mine]);
+  const seen = (await getStore().get(doc.code))!.participants[0].lastSeenAt!;
+  assert(released > 0 && seen >= released, `an action waits before it reads the clock (${seen - released} ms)`);
+  rmSync(process.env.JB_DATA_DIR!, { recursive: true });
+}
 // Person draw with exclusions
 for (let run = 0; run < 300; run++) {
   const { doc } = createEvent("T", "A", 0);
@@ -150,5 +187,7 @@ for (let run = 0; run < 300; run++) {
   assert(threw, "wrong PIN rejected");
   assert(joinEvent(doc, { type: "join", name: "ZED", pin: "1234" }, 0).key === j.key, "PIN sign-in works");
 }
-console.log(fails ? `${fails} failures` : "ALL ENGINE TESTS PASSED");
-process.exit(fails ? 1 : 0);
+checkWaitingActions().then(() => {
+  console.log(fails ? `${fails} failures` : "ALL ENGINE TESTS PASSED");
+  process.exit(fails ? 1 : 0);
+});

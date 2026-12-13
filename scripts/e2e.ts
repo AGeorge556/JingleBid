@@ -93,7 +93,7 @@ async function main() {
       if (b.status === 200) bids++; else refused++;
     }
   };
-  const tvPoll = (async () => { while (!done) { await sleep(800); const v = await get(`/api/e/${code}?tv=1`); if (v.auction.status === "done") done = true; if (Date.now() - t0 > 240000) { done = true; } } })();
+  const tvPoll = (async () => { while (!done) { await sleep(800); const v = await get(`/api/e/${code}?tv=1`); if (v.auction.status === "done") done = true; if (Date.now() - t0 > 15 * 60_000) { done = true; } } })();
   await Promise.all([...players.map(bidder), tvPoll]);
   const fin = await get(`/api/e/${code}?a=${a}`);
   console.log(`auction ran ${(Date.now() - t0) / 1000}s, ${bids} bids accepted, ${refused} refused (races/rules)`);

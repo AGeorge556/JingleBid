@@ -1,7 +1,7 @@
 // What each screen is allowed to see. Secrets (who drew whom, what is inside each
 // gift, PINs, keys) never leave the server unless the viewer is entitled to them.
 import type { EventDoc, Gift, ID, Participant, Settings, Group, FeedItem, Rules, Game, LedgerEntry, Profile } from "./types";
-import { balance, bidBlock, BLOCK_TEXT, lotTiming, nextMinBid, unlockedHints, findP, checkDrawFeasible } from "./game";
+import { balance, bidBlock, type BidBlock, BLOCK_TEXT, lotTiming, nextMinBid, unlockedHints, findP, checkDrawFeasible } from "./game";
 
 export type Role = "tv" | "player" | "admin";
 
@@ -204,7 +204,19 @@ export function viewStamp(doc: EventDoc, role: Role, pid: ID | undefined, now: n
   return [doc.version, gift ? unlockedHints(doc, gift, lot, now).length : 0, role, pid ?? ""].join(".");
 }
 
-export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = Date.now()): EventView {
+/** Who can't bid on the current lot, and why. The slowest part of a view, and the same for every screen. */
+export function bidBlocks(doc: EventDoc): Map<ID, BidBlock> {
+  const gift = doc.gifts.find((g) => g.id === doc.auction.current?.giftId);
+  const blocks = new Map<ID, BidBlock>();
+  if (!gift) return blocks;
+  for (const p of doc.participants) {
+    const block = bidBlock(doc, gift, p);
+    if (block) blocks.set(p.id, block);
+  }
+  return blocks;
+}
+
+export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = Date.now(), blocks = bidBlocks(doc)): EventView {
   const s = doc.settings;
   const winners = new Map(doc.gifts.filter((g) => g.winnerId).map((g) => [g.winnerId!, g.number]));
   const people: PersonView[] = doc.participants.map((p) => ({
@@ -229,7 +241,6 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
   if (a.current) {
     const gift = doc.gifts.find((g) => g.id === a.current!.giftId)!;
     const t = lotTiming(doc, a.current);
-    const eligible = doc.participants.filter((p) => !bidBlock(doc, gift, p)).length;
     lot = {
       gift: lotGiftView(doc, gift, now),
       startedAt: a.current.startedAt,
@@ -242,7 +253,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       nextAt: a.current.settledAt && s.autoAdvance ? a.current.settledAt + s.revealSecs * 1000 : undefined,
       bids: a.current.bids.slice(-30).map((b) => ({ id: b.id, pid: b.pid, amount: b.amount, at: b.at })),
       minBid: nextMinBid(doc, a.current),
-      eligibleCount: eligible,
+      eligibleCount: doc.participants.length - blocks.size,
     };
   }
   const soldList = doc.gifts
@@ -333,8 +344,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
     let canBid = false;
     let block: string | undefined;
     if (a.current && a.status === "running" && !a.current.settledAt) {
-      const gift = doc.gifts.find((g) => g.id === a.current!.giftId)!;
-      const b = bidBlock(doc, gift, p);
+      const b = blocks.get(p.id);
       canBid = !b;
       block = b ? BLOCK_TEXT[b] : undefined;
     }

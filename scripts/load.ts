@@ -5,14 +5,16 @@
 //
 // With --db, the script counts every byte Postgres sends to the app on port 5545. That is what a database plan bills.
 // Give several addresses to spread the requests over several servers, as Vercel does.
-// Other options: --people 35, --idle 60 (seconds before the auction), --auction 120 (stop early; 0 = play to the end).
+// Other options: --people 35, --idle 60 (seconds before the auction), --auction 120 (stop early; 0 = play to the end),
+// --cookie "name=value" (for a protected Vercel preview).
 // Creates a test event, so never point it at the live site.
 import net from "node:net";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
-  options: { db: { type: "string" }, people: { type: "string", default: "35" }, idle: { type: "string", default: "60" }, auction: { type: "string", default: "0" } },
+  options: { db: { type: "string" }, people: { type: "string", default: "35" }, idle: { type: "string", default: "60" }, auction: { type: "string", default: "0" }, cookie: { type: "string", default: "" } },
 });
 const BASES = positionals.length ? positionals : ["http://localhost:3123"];
 if (BASES.some((b) => b.includes("jingle-bid.vercel.app"))) throw new Error("Refusing to create test data on the live site.");
@@ -31,12 +33,19 @@ if (opt.db)
     })
     .listen(Number(opt.db) + 1, "127.0.0.1");
 
+// a busy computer makes the app look slow, so the results say how late this script itself ran
+const ownDelay = monitorEventLoopDelay();
+ownDelay.enable();
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const p95 = (xs: number[]) => Math.round(xs.slice().sort((a, b) => a - b)[Math.floor(xs.length * 0.95)] ?? 0);
 const pollMs: number[] = [], bidMs: number[] = [], bidToTvMs: number[] = [];
 
 async function call(path: string, body?: unknown): Promise<J> {
-  const r = await fetch(BASES[requests++ % BASES.length] + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  const r = await fetch(BASES[requests++ % BASES.length] + path, {
+    ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    headers: { "content-type": "application/json", cookie: opt.cookie },
+  });
   const text = await r.text();
   httpBytes += text.length;
   if (r.status >= 500) { errors++; console.log("ERROR", r.status, text.slice(0, 200)); }
@@ -80,7 +89,7 @@ async function main() {
       pollMs.push(Date.now() - t);
       const v = reply?.unchanged ? last : (last = reply);
       if (v?.auction) await onView?.(v);
-      await sleep(tv || live ? 800 : 4000);
+      await sleep(tv ? (live ? 400 : 800) : live ? 800 : 4000);
     }
   };
   let final: J = null;
@@ -119,7 +128,7 @@ async function main() {
   await measure("auction", AUCTION);
   stop = true;
   await Promise.all(screens);
-  console.log(`bids ${bidMs.length}, bid answered p95 ${p95(bidMs)} ms, bid to TV p95 ${p95(bidToTvMs)} ms, server errors ${errors}`);
+  console.log(`bids ${bidMs.length}, bid answered p95 ${p95(bidMs)} ms, bid to TV p95 ${p95(bidToTvMs)} ms, server errors ${errors}, this computer's own delay p95 ${Math.round(ownDelay.percentile(95) / 1e6)} ms`);
   let ok = errors === 0;
   if (AUCTION === 0) {
     const winners = new Set(final.auction.sold.map((g: J) => g.winnerId));

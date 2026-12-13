@@ -710,7 +710,7 @@ function AuctionTab({ v, ad, run, start, serverNow }: { v: EventView; ad: AdminE
       {a.sold.length > 0 && (
         <Section title="Results">
           <ul className="space-y-1 text-sm">
-            {a.sold.map((g) => <li key={g.id} className="flex justify-between card-soft px-3 py-2"><span>#{g.number} {g.title} → <b>{pname(v, g.winnerId)}</b></span><span className="text-gold-300">{g.price || "🎅"}</span></li>)}
+            {a.sold.map((g) => <li key={g.id} className="flex justify-between card-soft px-3 py-2"><span>Lot #{g.number} → <b>{pname(v, g.winnerId)}</b></span><span className="text-gold-300">{g.price || "🎅"}</span></li>)}
           </ul>
         </Section>
       )}

@@ -184,9 +184,8 @@ function HomeTab({ v, me, run, go, serverNow }: { v: EventView; me: MeView; run:
     <div className="space-y-4">
       {me.won && (
         <div className="card p-5 text-center pop border-gold-400/40">
-          <div className="text-sm muted">You won lot #{me.won.number}</div>
-          <div className="font-display text-3xl font-bold text-gold-300 mt-1">{me.won.title}</div>
-          {me.won.description && <p className="muted mt-1">{me.won.description}</p>}
+          <div className="text-sm muted">You won</div>
+          <div className="font-display text-3xl font-bold text-gold-300 mt-1">Lot #{me.won.number}</div>
           {me.won.broughtBy && <p className="mt-2 text-sm">Brought by {v.people.find((p) => p.id === me.won!.broughtBy)?.name}</p>}
         </div>
       )}
@@ -423,7 +422,7 @@ function AuctionTab({ v, me, run, serverNow }: { v: EventView; me: MeView; run: 
         <div className="card p-6 text-center">
           <div className="text-6xl">🎄</div>
           <div className="font-display text-2xl font-bold mt-2">The auction is over</div>
-          {me.won ? <p className="mt-2">You&apos;re taking home lot #{me.won.number}: <b className="text-gold-300">{me.won.title}</b></p> : <p className="muted mt-2">Hang on, Santa is placing the last gifts.</p>}
+          {me.won ? <p className="mt-2">You&apos;re taking home <b className="text-gold-300">lot #{me.won.number}</b></p> : <p className="muted mt-2">Hang on, Santa is placing the last gifts.</p>}
         </div>
         <SoldList v={v} />
       </div>
@@ -469,17 +468,11 @@ function AuctionTab({ v, me, run, serverNow }: { v: EventView; me: MeView; run: 
           {group && <span className="chip">{group.emoji} for {group.label}</span>}
         </div>
         {lot.gift.wrapping && <div className="muted mt-1">🎀 {lot.gift.wrapping}</div>}
-        {lot.gift.hints.length > 0 && !lot.gift.title && (
+        {lot.gift.hints.length > 0 && !lot.settledAt && (
           <ul className="mt-3 space-y-1">
             {lot.gift.hints.map((h, i) => <li key={i} className="slide-up">💡 {h}</li>)}
             {lot.gift.hintsTotal > lot.gift.hints.length && <li className="muted text-sm">Another hint is on its way…</li>}
           </ul>
-        )}
-        {lot.gift.title && (
-          <div className="mt-3 pop">
-            <div className="text-sm muted">It was…</div>
-            <div className="font-display text-3xl font-bold text-gold-300">{lot.gift.title}</div>
-          </div>
         )}
         <div className="mt-4">
           <div className={`font-display text-2xl font-bold ${c.phase === "sold" ? "text-gold-300 glow" : c.phase === "open" ? "" : "text-berry-500"}`}>{PHASE_LABEL[c.phase]}</div>
@@ -559,7 +552,7 @@ function SoldList({ v }: { v: EventView }) {
         {sold.slice().reverse().map((g) => (
           <li key={g.id} className="flex items-center gap-3 text-sm">
             <span className="font-display font-bold text-lg w-10">#{g.number}</span>
-            <span className="flex-1 min-w-0"><b>{g.title}</b><span className="muted"> → {pname(g.winnerId)}</span></span>
+            <span className="flex-1 min-w-0"><span className="muted">→</span> <b>{pname(g.winnerId)}</b></span>
             <span className="text-gold-300 font-bold">{g.price ? g.price : "🎅"}</span>
           </li>
         ))}
@@ -660,7 +653,7 @@ function GiftTab({ v, me, run }: { v: EventView; me: MeView; run: Run }) {
       <div className="card p-5">
         <div className="font-display text-lg font-semibold">The gift you&apos;re bringing</div>
         <p className="text-sm muted mt-1">
-          Budget: <b className="text-snow">{s.budget} {s.currency}</b>{target ? <> · For <b className="text-snow">{target}</b></> : null}. What it is stays secret until it&apos;s sold. Hints show on the TV one by one during the auction.
+          Budget: <b className="text-snow">{s.budget} {s.currency}</b>{target ? <> · For <b className="text-snow">{target}</b></> : null}. What it is stays secret: the winner finds out by unwrapping it. Hints show on the TV one by one during the auction.
         </p>
       </div>
       {me.gifts.map((g) =>
@@ -705,7 +698,7 @@ function GiftForm({ v, gift, run, onDone }: { v: EventView; gift?: MeView["gifts
         if (await run({ type: "saveGift", id: gift?.id, title, description, wrapping, hints, isGag, forGroupId: v.settings.drawMode === "none" ? forGroupId : undefined }, "Gift saved")) onDone();
       }}
     >
-      <Field label="What is it? (secret)" hint="Only you can see this until it's sold.">
+      <Field label="What is it? (secret)" hint="Only you can see this. The winner finds out by unwrapping it.">
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder="Bluetooth speaker" />
       </Field>
       <Field label="Details (secret, optional)">

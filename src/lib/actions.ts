@@ -211,10 +211,10 @@ export function applyAction(doc: EventDoc, actor: Actor, input: ActionInput, now
         doc.gifts.push(g);
         renumberGifts(doc);
         if (doc.auction.status !== "setup") doc.auction.order.push(g.id);
-        pushFeed(doc, `${bringer.name} registered a gift. Lot #${g.number} is in!`, "🎁", now);
+        pushFeed(doc, `${bringer.name} registered a gift`, "🎁", now);
       }
       const title = str(input.title, 120);
-      if (!title) throw new GameError("Tell us what the gift is (only you will see it until it's sold).");
+      if (!title) throw new GameError("Tell us what the gift is (only you will see it).");
       g.title = title;
       g.description = str(input.description, 400) || undefined;
       g.wrapping = str(input.wrapping, 80) || undefined;

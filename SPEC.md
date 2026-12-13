@@ -151,7 +151,7 @@ Exclusions affect person draws only.
 | A5 | A bid that would leave someone giftless is refused | Live |
 | A6 | Unsold lots are handed out fairly at the end | Live |
 | A7 | Host can pause, resume, undo a bid, sell now, skip, reset | Live |
-| A8 | Hints unlock over time; title and bringer appear when sold | Live |
+| A8 | Hints unlock over time; the bringer appears when sold. What the gift is stays secret until it is unwrapped | Live |
 | A9 | Bids are timed in the order they are accepted | Live |
 | A10 | The whole auction fits in about 45 minutes, through a time limit per lot | Live |
 
@@ -188,7 +188,8 @@ sign-out. It gets no work before the party. Q16 decides its future.
 | Data | Guest | Owner of the data | Host | TV / anyone with the code |
 |---|---|---|---|---|
 | A guest's draw | no | yes | only if the host turns it on | no, until the reveal show |
-| Gift title and hints before sale | no | yes | no by default | unlocked hints only |
+| What a gift is (title, description), even after the sale | no | yes | no by default | no |
+| A gift's hints, on the open lot | unlocked ones | yes | unlocked ones | unlocked ones |
 | Who brought a gift, before sale | no | yes | no by default | no |
 | Wishlist | if public | yes | if public | if public |
 | "This wish is reserved" | yes, not by whom | **never** | yes, except on their own wishes | no |
@@ -248,7 +249,7 @@ The old code would have used the whole 5 GB month in about 22 minutes of auction
 |---|---|---|
 | Engine | draws, rules, 200 simulated auctions | `npm test` |
 | Party | 8 bidders over HTTP, start to finish | `npm run e2e` (D8) |
-| Secrets | one check per "no" in section 6 | missing |
+| Secrets | one check per "no" in section 6 | `npm test` |
 | Load | 35 phones for a full auction, with transfer measured | `scripts/load.ts` |
 | Screens | host, guest and TV in a real browser | missing |
 | Dress rehearsal | the real TV, the real Wi-Fi, 3 or more phones | before the party |
@@ -287,7 +288,7 @@ None of these blocks R1. The default is what I build if there is no answer.
 - **Q9.** One gift each? *Default: yes, because the labels are one per person.*
 - **Q20.** Do people bid only on gifts for their own side (girls on "for a girl")? *Default: yes, as today.*
 - **Q22.** Can a winner swap or steal gifts afterwards? *Default: no.*
-- **Q23.** Are gag gifts welcome, and is the winner warned? *Default: yes, revealed only when sold.*
+- **Q23.** Are gag gifts welcome, and is the winner warned? *Default: yes. The app doesn't warn anyone: the winner finds out by unwrapping it.*
 - **Q6.** Keep the dark green, gold and red look? *Default: keep.*
 - **Q16.** What are accounts for? *Default: hosts only, to find and recover their events. Guests never need one.*
 - **Q17.** A custom domain, or stay on `jingle-bid.vercel.app`? *Default: stay.*
@@ -316,3 +317,5 @@ None of these blocks R1. The default is what I build if there is no answer.
 | 2026-12-13 | Guests add themselves and draw their own label, so they can start shopping at once | Andrew |
 | 2026-12-13 | Budget 500 EGP; 7 boys and 10 girls so far, and more can join | Andrew |
 | 2026-12-13 | New guests must pick a PIN | Claude |
+| 2026-12-13 | After the bidding, don't say what the gift is | Andrew |
+| 2026-12-13 | Read as: no screen shows it, including the winner's phone, the final list and the host page. Who brought it still appears | Claude |

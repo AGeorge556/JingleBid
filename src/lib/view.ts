@@ -34,14 +34,10 @@ export interface LotGiftView {
   id: ID;
   number: number;
   wrapping?: string;
-  isGag?: boolean;
   forGroupId?: ID;
   hints: string[];
   hintsTotal: number;
-  // only after it's sold / assigned
-  title?: string;
-  description?: string;
-  broughtBy?: ID;
+  broughtBy?: ID; // only after it's sold / assigned
   winnerId?: ID;
   price?: number;
   status: Gift["status"];
@@ -165,20 +161,18 @@ function wishView(items: Participant["wishlist"], viewer: ID | undefined, owner:
   }));
 }
 
+/** What a gift is never shows here, not even after the sale: the winner finds out by unwrapping it. */
 function lotGiftView(doc: EventDoc, g: Gift, now: number, lotStartedAt?: number): LotGiftView {
   const revealed = g.status === "sold" || g.status === "assigned";
   const lot = doc.auction.current?.giftId === g.id ? doc.auction.current : lotStartedAt ? { giftId: g.id, startedAt: lotStartedAt, bids: [] } : undefined;
-  const hints = revealed ? g.hints : g.status === "live" ? unlockedHints(doc, g, lot, now) : [];
+  const hints = g.status === "live" ? unlockedHints(doc, g, lot, now) : [];
   return {
     id: g.id,
     number: g.number,
     wrapping: g.wrapping,
-    isGag: revealed ? g.isGag : undefined,
     forGroupId: g.forGroupId,
     hints,
     hintsTotal: g.hints.length,
-    title: revealed ? g.title : undefined,
-    description: revealed ? g.description : undefined,
     broughtBy: revealed ? g.broughtBy : undefined,
     winnerId: g.winnerId,
     price: g.price,
@@ -285,7 +279,8 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       sold: soldList,
       upcoming,
     },
-    feed: doc.feed.slice(-25),
+    // events from before 2026-12-13 also stored the lot number here, which told everyone who brought it
+    feed: doc.feed.slice(-25).map((f) => ({ ...f, text: f.text.replace(/ registered a gift\. Lot #\d+ is in!$/, " registered a gift") })),
     giftCount: doc.gifts.length,
   };
 
@@ -388,7 +383,8 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
             }))
           : undefined,
       gifts: doc.gifts.map((g) => {
-        const secret = hidden && g.broughtBy !== hostId && g.status !== "sold" && g.status !== "assigned";
+        const secret = hidden && g.broughtBy !== hostId;
+        const sold = g.status === "sold" || g.status === "assigned";
         const v = myGiftView(g);
         return {
           ...v,
@@ -396,7 +392,8 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
           description: secret ? undefined : v.description,
           hints: secret ? v.hints.map(() => "(hidden)") : v.hints,
           forPersonId: hidden ? undefined : v.forPersonId,
-          broughtBy: secret ? "" : g.broughtBy,
+          isGag: secret ? undefined : v.isGag,
+          broughtBy: secret && !sold ? "" : g.broughtBy,
           hidden: secret,
         };
       }),

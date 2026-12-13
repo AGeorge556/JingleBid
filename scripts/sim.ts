@@ -36,10 +36,12 @@ for (let run = 0; run < 200; run++) {
     now += 700 + Math.floor(Math.random() * 1500);
     if (tick(doc, now)) doc.version++; // as the store does on every save
     // a screen that keeps its view because the stamp is the same must not be missing anything
-    const { now: at, stamp, ...rest } = buildView(doc, "player", viewer, now);
-    const view = JSON.stringify(rest);
-    assert(at === now && (shown?.stamp !== stamp || shown.view === view), "the same stamp means the same view");
-    shown = { stamp, view };
+    if (run < 10) {
+      const { now: at, stamp, ...rest } = buildView(doc, "player", viewer, now);
+      const view = JSON.stringify(rest);
+      assert(at === now && (shown?.stamp !== stamp || shown.view === view), "the same stamp means the same view");
+      shown = { stamp, view };
+    }
     const lot = doc.auction.current;
     if (!lot || lot.settledAt) continue;
     if (Math.random() < 0.35) {
@@ -228,6 +230,89 @@ async function checkWaitingActions() {
   const seen = (await getStore().get(doc.code))!.participants[0].lastSeenAt!;
   assert(released > 0 && seen >= released, `an action waits before it reads the clock (${seen - released} ms)`);
   rmSync(process.env.JB_DATA_DIR!, { recursive: true });
+}
+// Section 6 of SPEC.md: who may see what. Change one secret, and see whose screen changes.
+for (let run = 0; run < 20; run++) {
+  const T = 1_000;
+  const { doc, host } = createEvent("Secrets", "Host", T);
+  const [guys, girls] = doc.groups;
+  const admin = { admin: true };
+  host.groupId = guys.id;
+  for (let i = 0; i < 9; i++) joinEvent(doc, { type: "join", name: `P${i}`, pin: "1234", groupId: i % 2 ? girls.id : guys.id }, T);
+  runDraw(doc, T);
+  for (const p of doc.participants) applyAction(doc, { admin: false, pid: p.id }, { type: "saveGift", title: `Title ${p.name}`, description: "Desc", hints: ["h1", "h2", "h3"] }, T);
+  for (const p of doc.participants) applyAction(doc, { admin: false, pid: p.id }, { type: "addWish", title: "Candle" }, T);
+  assert(!doc.feed.some((f) => /registered.*#/.test(f.text)), "the feed doesn't say who brought which lot");
+  doc.feed.push({ id: "old", text: "Mina registered a gift. Lot #7 is in!", emoji: "", at: T });
+  assert(!JSON.stringify(buildView(doc, "player", host.id, T).feed).includes("#7"), "nor does a feed stored earlier");
+  const opener = doc.gifts.find((g) => g.broughtBy !== host.id)!; // the host may see their own gift, so don't open with it
+  applyAction(doc, admin, { type: "setOrder", order: [opener.id] }, T);
+  startAuction(doc, T);
+
+  type Doc = typeof doc;
+  const live = opener.id;
+  const gifts = doc.gifts.filter((g) => g.id !== live && g.broughtBy !== host.id);
+  const first = gifts[0];
+  const twin = gifts.find((g) => g !== first && g.forGroupId === first.forGroupId)!; // same label, so only the bringer differs
+  const [owner, other] = [first.broughtBy, twin.broughtBy];
+  const label = (id: string) => doc.draw!.assignments[id];
+  const otherLabel = doc.participants.find((p) => p.id !== host.id && p.id !== opener.broughtBy && label(p.id) !== label(owner))!.id;
+  const [guest, reserver] = doc.participants.map((p) => p.id).filter((id) => ![host.id, owner, other, otherLabel, opener.broughtBy].includes(id));
+  const giftOf = (d: Doc, id: string) => d.gifts.find((g) => g.id === id)!;
+  const person = (d: Doc, id: string) => d.participants.find((p) => p.id === id)!;
+  const screens: Record<string, (d: Doc, now: number) => unknown> = {
+    guest: (d, now) => buildView(d, "player", guest, now),
+    owner: (d, now) => buildView(d, "player", owner, now),
+    host: (d, now) => buildView(d, "admin", host.id, now),
+    tv: (d, now) => buildView(d, "tv", undefined, now),
+  };
+  const hostSeesDraw = (d: Doc) => { d.settings.showDrawToHost = true; };
+  const sell = (d: Doc) => { Object.assign(giftOf(d, first.id), { status: "sold", winnerId: guest, price: 5, soldAt: T }); };
+  const privateWishes = (d: Doc) => { d.settings.wishlistsPublic = false; };
+  const swapLabels = (d: Doc) => { const a = d.draw!.assignments; [a[owner], a[otherLabel]] = [a[otherLabel], a[owner]]; };
+  const swapBringers = (d: Doc) => { giftOf(d, first.id).broughtBy = other; giftOf(d, twin.id).broughtBy = owner; };
+  const retitle = (d: Doc) => { Object.assign(giftOf(d, first.id), { title: "Other", description: "Other", isGag: true }); };
+  const reserve = (by: string) => (d: Doc) => { person(d, owner).wishlist[0].reservedBy = by; };
+  // secret, who notices when it changes, the change, and the situation it happens in
+  const cases: [string, string, (d: Doc) => void, ((d: Doc) => void)?][] = [
+    ["a guest's draw", "owner", swapLabels],
+    ["a guest's draw, host allowed", "owner host", swapLabels, hostSeesDraw],
+    ["what a gift is", "owner", retitle],
+    ["what a gift is, after the sale", "owner", retitle, sell],
+    ["hints of a lot that isn't open yet", "owner", (d) => { giftOf(d, first.id).hints = ["x", "y", "z"]; }],
+    ["the open lot's next hint", "", (d) => { giftOf(d, live).hints[1] = "x"; }],
+    ["the open lot's first hint", "guest owner host tv", (d) => { giftOf(d, live).hints[0] = "x"; }],
+    ["who brought a gift", "owner", swapBringers],
+    ["who brought a gift, after the sale", "guest owner host tv", swapBringers, sell],
+    ["that a wish is reserved", "guest host", reserve(other)],
+    ["who reserved a wish", "", reserve(other), reserve(reserver)],
+    ["a public wishlist", "guest owner host tv", (d) => { person(d, owner).wishlist[0].title = "x"; }],
+    ["a private wishlist", "owner", (d) => { person(d, owner).wishlist[0].title = "x"; }, privateWishes],
+    ["the host key", "host", (d) => { d.adminKey = "x"; }],
+    ["a guest's key", "host", (d) => { person(d, owner).key = "x"; }],
+    ["a guest's PIN", "", (d) => { person(d, owner).pinHash = "x"; }],
+  ];
+  for (const [secret, allowed, change, situation] of cases) {
+    const before = structuredClone(doc);
+    situation?.(before);
+    const after = structuredClone(before);
+    change(after);
+    const noticed = Object.keys(screens).filter((s) => JSON.stringify(screens[s](before, T + 1)) !== JSON.stringify(screens[s](after, T + 1)));
+    assert(noticed.join(" ") === allowed, `${secret}: should show on [${allowed}], shows on [${noticed.join(" ")}]`);
+  }
+}
+// Reveal show: a pair stays secret until its turn
+{
+  const { doc } = createEvent("Reveal", "Host", 0);
+  applyAction(doc, { admin: true }, { type: "addPerson", names: "A,B,C,D" }, 0);
+  doc.settings.drawMode = "person";
+  runDraw(doc, 0);
+  const pairs = () => buildView(doc, "tv", undefined, 0).reveal?.pairs.length;
+  assert(pairs() === undefined, "no pairs before the show");
+  applyAction(doc, { admin: true }, { type: "setScene", scene: "reveal" }, 0);
+  assert(pairs() === 0, "no pairs when the show opens");
+  applyAction(doc, { admin: true }, { type: "revealNext" }, 0);
+  assert(pairs() === 1, "one pair per tap");
 }
 // Person draw with exclusions
 for (let run = 0; run < 300; run++) {

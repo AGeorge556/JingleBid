@@ -392,9 +392,9 @@ function ownerCanWinAgain(doc: EventDoc, owner: Participant, taker: Participant)
   const gifts = openGifts(doc);
   const next = gifts.filter((g) => g.status === "waiting" && giftFitsPerson(doc, g, owner));
   if (!next.length) return false;
-  const now = giftlessPeople(doc);
-  const others = now.filter((p) => p.id !== taker.id);
-  const goal = Math.max(maxMatching(doc, now, gifts).size, maxMatching(doc, [...others, owner], gifts).size);
+  const giftless = giftlessPeople(doc);
+  const others = giftless.filter((p) => p.id !== taker.id);
+  const goal = Math.max(maxMatching(doc, giftless, gifts).size, maxMatching(doc, [...others, owner], gifts).size);
   return next.some((g) => maxMatching(doc, others, gifts.filter((x) => x.id !== g.id)).size + 1 >= goal);
 }
 
@@ -422,8 +422,8 @@ export function tradeWindow(doc: EventDoc, lot: Lot): { opensAt: number; until: 
 function openTradeLot(doc: EventDoc, now: number): Lot {
   tick(doc, now);
   const lot = doc.auction.current;
-  const window = lot && tradeWindow(doc, lot);
-  if (doc.auction.status !== "running" || !window || now < window.opensAt || now >= window.until)
+  const times = lot && tradeWindow(doc, lot);
+  if (doc.auction.status !== "running" || !times || now < times.opensAt || now >= times.until)
     throw new GameError("Trading is closed right now.");
   return lot;
 }

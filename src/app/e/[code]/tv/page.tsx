@@ -370,6 +370,7 @@ function TradeScene({ v, secsLeft, sfx }: { v: EventView; secsLeft: number; sfx:
   const { offers, trades } = v.auction.lot!.trade!;
   const numberOf = (giftId: string) => v.auction.sold.find((g) => g.id === giftId)?.number;
   const latest = trades[trades.length - 1];
+  const fits = latest ? 3 : 6; // one row under the latest trade, or two rows
 
   // announce the opening, then every new offer and trade, once each
   const said = useRef<{ opened: boolean; offers: Set<string>; trades: number }>({ opened: false, offers: new Set(), trades: 0 });
@@ -403,7 +404,7 @@ function TradeScene({ v, secsLeft, sfx }: { v: EventView; secsLeft: number; sfx:
       )}
       {offers.length ? (
         <div className="flex flex-wrap justify-center gap-[1.5vw] mt-[1.5vw]">
-          {offers.slice(0, latest ? 3 : 6).map(({ gift, ownerId }) => {
+          {offers.slice(0, fits).map(({ gift, ownerId }) => {
             const group = v.groups.find((g) => g.id === gift.forGroupId);
             return (
               <div key={gift.id} className="card w-[30vw] p-[1.2vw] text-center pop">
@@ -420,7 +421,7 @@ function TradeScene({ v, secsLeft, sfx }: { v: EventView; secsLeft: number; sfx:
       ) : (
         !latest && <div className="py-[8vw] text-center text-[2.4vw] muted">No offers yet</div>
       )}
-      {offers.length > (latest ? 3 : 6) && <div className="text-[1.5vw] muted mt-[1vw] text-center">And {offers.length - (latest ? 3 : 6)} more on your phone</div>}
+      {offers.length > fits && <div className="text-[1.5vw] muted mt-[1vw] text-center">And {offers.length - fits} more on your phone</div>}
     </div>
   );
 }

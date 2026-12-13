@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createEvent, runDraw, startAuction, tick, placeBid, balance, bidBlock, lotTiming, offerGift, takeGift, GameError, drawPeople } from "../src/lib/game";
 import { applyAction, joinEvent } from "../src/lib/actions";
-import { buildView } from "../src/lib/view";
+import { lastCall } from "../src/components/lot";
+import { buildView, type LiveLotView } from "../src/lib/view";
 
 let fails = 0, simTrades = 0;
 const assert = (c: unknown, m: string) => { if (!c) { fails++; console.log("FAIL:", m); } };
@@ -278,6 +279,12 @@ assert(simTrades > 50, `the simulated auctions include trades (${simTrades})`);
   applyAction(doc, { admin: true }, { type: "resetAuction" }, last + 6_000);
   assert(doc.participants.every((x) => balance(doc, x.id) === 100), "a reset gives every coin back, trades included");
 }
+// The last call covers 30 s of a long lot, but only the last third of a short one
+{
+  const at = (limitSecs: number, left: number) => lastCall({ startedAt: 0, limitAt: limitSecs * 1000, bids: [{ id: "b", pid: "p", amount: 5, at: 0 }] } as unknown as LiveLotView, (limitSecs - left) * 1000);
+  assert(at(119, 30) === 30 && at(119, 31) === undefined, "17 lots: the last 30 s");
+  assert(at(37, 12) === 12 && at(37, 13) === undefined, "35 lots: the last 12 s");
+}
 // D5: a late bid never brings the end of the lot forward
 {
   const { doc } = createEvent("Late", "Host", 0);
@@ -338,7 +345,9 @@ for (let run = 0; run < 20; run++) {
   const [owner, other] = [first.broughtBy, twin.broughtBy];
   const label = (id: string) => doc.draw!.assignments[id];
   const otherLabel = doc.participants.find((p) => p.id !== host.id && p.id !== opener.broughtBy && label(p.id) !== label(owner))!.id;
-  const [guest, reserver] = doc.participants.map((p) => p.id).filter((id) => ![host.id, owner, other, otherLabel, opener.broughtBy].includes(id));
+  // two waiting gifts with the same label, brought by people whose own screens aren't checked
+  const [third, fourth] = [...gifts].filter((g) => g !== first && g !== twin).sort((x, y) => (x.forGroupId! < y.forGroupId! ? -1 : 1)).filter((g, i, all) => all[i + 1]?.forGroupId === g.forGroupId || all[i - 1]?.forGroupId === g.forGroupId);
+  const [guest, reserver] = doc.participants.map((p) => p.id).filter((id) => ![host.id, owner, other, otherLabel, opener.broughtBy, third.broughtBy, fourth.broughtBy].includes(id));
   const giftOf = (d: Doc, id: string) => d.gifts.find((g) => g.id === id)!;
   const person = (d: Doc, id: string) => d.participants.find((p) => p.id === id)!;
   const screens: Record<string, (d: Doc, now: number) => unknown> = {
@@ -349,6 +358,10 @@ for (let run = 0; run < 20; run++) {
   };
   const hostSeesDraw = (d: Doc) => { d.settings.showDrawToHost = true; };
   const sell = (d: Doc) => { Object.assign(giftOf(d, first.id), { status: "sold", winnerId: guest, price: 5, soldAt: T }); };
+  const offerForTrade = (d: Doc) => {
+    sell(d);
+    d.auction.current = { giftId: first.id, startedAt: T - 40_000, settledAt: T - 11_000, tradeUntil: T + 29_000, bids: [], outcome: "sold", offers: [first.id] };
+  };
   const privateWishes = (d: Doc) => { d.settings.wishlistsPublic = false; };
   const swapLabels = (d: Doc) => { const a = d.draw!.assignments; [a[owner], a[otherLabel]] = [a[otherLabel], a[owner]]; };
   const swapBringers = (d: Doc) => { giftOf(d, first.id).broughtBy = other; giftOf(d, twin.id).broughtBy = owner; };
@@ -360,6 +373,8 @@ for (let run = 0; run < 20; run++) {
     ["a guest's draw, host allowed", "owner host", swapLabels, hostSeesDraw],
     ["what a gift is", "owner", retitle],
     ["what a gift is, after the sale", "owner", retitle, sell],
+    ["what a gift is, while it's up for trade", "owner", retitle, offerForTrade],
+    ["who brought a waiting gift, during a trade", "", (d) => { [giftOf(d, third.id).broughtBy, giftOf(d, fourth.id).broughtBy] = [fourth.broughtBy, third.broughtBy]; }, offerForTrade],
     ["hints of a lot that isn't open yet", "owner", (d) => { giftOf(d, first.id).hints = ["x", "y", "z"]; }],
     ["the open lot's next hint", "", (d) => { giftOf(d, live).hints[1] = "x"; }],
     ["the open lot's first hint", "guest owner host tv", (d) => { giftOf(d, live).hints[0] = "x"; }],

@@ -12,12 +12,13 @@ export const PHASE_LABEL: Record<ClientPhase, string> = {
   passed: "No bids",
 };
 
-const LAST_CALL_MS = 30_000;
+const LAST_CALL_MS = 30_000; // or the last third of the lot, when many lots make it short
 
 /** Seconds until the lot's time limit, once it is close and there is a bid that would win. */
 export function lastCall(lot: LiveLotView, now: number): number | undefined {
   const left = lot.limitAt - now;
-  if (lot.settledAt || !lot.bids.length || left <= 0 || left > LAST_CALL_MS) return undefined;
+  const lastCallMs = Math.min(LAST_CALL_MS, (lot.limitAt - lot.startedAt) / 3);
+  if (lot.settledAt || !lot.bids.length || left <= 0 || left > lastCallMs) return undefined;
   return Math.ceil(left / 1000);
 }
 

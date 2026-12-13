@@ -255,7 +255,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
   if (a.current) {
     const gift = doc.gifts.find((g) => g.id === a.current!.giftId)!;
     const t = lotTiming(doc, a.current);
-    const window = tradeWindow(doc, a.current);
+    const tradeTimes = tradeWindow(doc, a.current);
     lot = {
       gift: lotGiftView(doc, gift, now),
       startedAt: a.current.startedAt,
@@ -265,9 +265,9 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       limitAt: t.limitAt,
       settledAt: a.current.settledAt,
       outcome: a.current.outcome,
-      nextAt: a.current.settledAt && s.autoAdvance ? (window?.until ?? a.current.settledAt + s.revealSecs * 1000) : undefined,
-      trade: window && {
-        ...window,
+      nextAt: a.current.settledAt && s.autoAdvance ? (tradeTimes?.until ?? a.current.settledAt + s.revealSecs * 1000) : undefined,
+      trade: tradeTimes && {
+        ...tradeTimes,
         offers: (a.current.offers ?? []).map((id) => doc.gifts.find((g) => g.id === id)!).map((g) => ({ gift: lotGiftView(doc, g, now), ownerId: g.winnerId! })),
         trades: a.current.trades ?? [],
       },

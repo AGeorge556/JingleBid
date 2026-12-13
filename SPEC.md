@@ -167,8 +167,8 @@ sold screen 10 s, a new hint every 8 s.
 - At the end, leftover gifts are matched so the most people possible get one, at price 0.
 - The server owns the clock. Screens only draw it.
 - Limit per lot = 45 minutes / number of lots, minus the sold screen and the trade window. With 17 gifts that
-  is about 119 s, with 29 about 53 s, with 35 about 37 s. The TV and phones show the last 30 s, and the top bid wins when it
-  runs out. Pauses don't count. A limit is never shorter than a lot without bids, so more than 37 lots
+  is about 119 s, with 29 about 53 s, with 35 about 37 s. The TV and phones show the last 30 s (the last third, when
+  lots are short), and the top bid wins when it runs out. Pauses don't count. A limit is never shorter than a lot without bids, so more than 37 lots
   take longer than 45 minutes.
 
 **Trading (Andrew, 2026-12-13).** Gifts are bought blind, so a winner who doesn't like theirs can trade it:

@@ -423,14 +423,17 @@ function RevealScene({ v, sfx }: { v: EventView; sfx: Sfx }) {
 function DoneScene({ v }: { v: EventView }) {
   const person = (id?: string) => v.people.find((p) => p.id === id);
   const sold = v.auction.sold;
+  // 3 columns hold 12 gifts, 4 hold 20, and 5 with flatter cards hold 35, so nobody is cut off
+  const cols = sold.length <= 12 ? "grid-cols-3" : sold.length <= 20 ? "grid-cols-4" : "grid-cols-5";
+  const flat = sold.length > 20;
   return (
     <div className="h-full flex flex-col">
       <div className="font-display text-[3.4vw] font-bold">🎄 Everyone&apos;s gifts</div>
-      <div className="grid grid-cols-3 gap-[1vw] mt-[1vw] content-start overflow-hidden">
+      <div className={`grid ${cols} gap-[0.7vw] mt-[1vw] content-start overflow-hidden`}>
         {sold.map((g) => (
-          <div key={g.id} className="card-soft p-[1vw] flex items-center gap-[1vw] slide-up">
-            <Avatar p={person(g.winnerId)} size={48} />
-            <div className="min-w-0">
+          <div key={g.id} className={`card-soft flex items-center slide-up gap-[0.8vw] px-[0.8vw] ${flat ? "" : "py-[0.8vw]"}`}>
+            <Avatar p={person(g.winnerId)} size={flat ? 36 : 48} />
+            <div className="min-w-0 leading-tight">
               <div className="font-bold text-[1.5vw] truncate">{person(g.winnerId)?.name}</div>
               <div className="text-[1.2vw] truncate"><span className="text-gold-300">Lot #{g.number}</span></div>
               <div className="text-[1vw] muted truncate">from {person(g.broughtBy)?.name}{g.price ? ` · ${g.price}` : " · Santa's choice"}</div>

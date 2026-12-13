@@ -235,8 +235,9 @@ nothing failed, and the database sent 239 MB.
 | ID | Problem | Effect | Priority | Planned fix |
 |---|---|---|---|---|
 | D6 | The host can open any guest's personal link, so "hidden from host" rests on trust | Weakens the secret | P2 | Say so in the app |
-| D10 | The TV's final list shows only the first 12 gifts (measured at 720p and 1080p with 35) | With 17 guests, 5 gifts are missing from the last screen | P1 | Make the list fit up to 35 gifts |
 | D9 | Tests don't run automatically on a pull request | A break can reach production | P1 | Run build, lint and engine tests on every PR |
+
+D10, the TV's final list showing only 12 gifts, was fixed on 2026-12-13. Up to 35 fit in full screen, checked at 720p, 768p and 1080p. In a browser window that is not full screen, the last row can be cut off.
 
 ## 9. How it is built
 

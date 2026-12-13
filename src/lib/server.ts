@@ -1,7 +1,7 @@
 import { getStore, storeKind } from "./store";
 import { GameError, tick } from "./game";
 import { applyAction, joinEvent, type ActionInput, type Actor } from "./actions";
-import { buildView, type Role } from "./view";
+import { buildView, viewStamp, type EventView, type Role, type Unchanged } from "./view";
 import type { EventDoc } from "./types";
 
 export function errorResponse(e: unknown) {
@@ -24,8 +24,34 @@ function roleOf(actor: Actor, tv: boolean): Role {
 }
 
 const SEEN_EVERY = 15_000;
+const ONLINE_FOR = 30_000;
+const lastTouch = new Map<string, number>(); // when this server last noted each person
 
-export async function readView(codeRaw: string, k: string | null, a: string | null, tv: boolean) {
+async function notePresence(code: string, pid: string, now: number) {
+  if (now - (lastTouch.get(pid) ?? 0) < SEEN_EVERY) return;
+  lastTouch.set(pid, now);
+  // "online" is only a dot on the host's screen, so it must never break a guest's screen
+  await getStore().touch(code, pid, now).catch((e) => console.error(`Couldn't save presence for ${code}/${pid}`, e));
+}
+
+async function addPresence(view: EventView, now: number) {
+  if (!view.admin) return;
+  const seen = await getStore().lastTouches(view.code);
+  for (const p of view.admin.people) {
+    const at = Math.max(p.lastSeenAt ?? 0, seen.get(p.id) ?? 0);
+    p.lastSeenAt = at || undefined;
+    p.online = now - at < ONLINE_FOR;
+  }
+}
+
+interface ViewRequest {
+  k: string | null;
+  a: string | null;
+  tv: boolean;
+  have: string | null; // the stamp of the view the screen already shows
+}
+
+export async function readView(codeRaw: string, { k, a, tv, have }: ViewRequest): Promise<EventView | Unchanged> {
   const code = codeRaw.toUpperCase();
   const store = getStore();
   const now = Date.now();
@@ -35,23 +61,25 @@ export async function readView(codeRaw: string, k: string | null, a: string | nu
   const probe = structuredClone(doc);
   const needsTick = tick(probe, now);
   const me = actor.pid ? doc.participants.find((p) => p.id === actor.pid) : undefined;
-  const needsSeen = !!me && !tv && (!me.lastSeenAt || now - me.lastSeenAt > SEEN_EVERY);
-  if (needsTick || needsSeen) {
+  // the first visit marks them as joined, which belongs to the event; after that it's only presence
+  const firstVisit = !!me && !tv && !me.lastSeenAt;
+  if (me && !tv) await notePresence(code, me.id, now);
+  if (needsTick || firstVisit) {
     const r = await store.update(code, (d) => {
       const changed = tick(d, now);
-      const m = actor.pid ? d.participants.find((p) => p.id === actor.pid) : undefined;
-      let seen = false;
-      if (m && !tv && (!m.lastSeenAt || now - m.lastSeenAt > SEEN_EVERY)) {
-        m.lastSeenAt = now;
-        seen = true;
-      }
-      return { result: null, changed: changed || seen };
+      const m = firstVisit ? d.participants.find((p) => p.id === actor.pid) : undefined;
+      if (m) m.lastSeenAt = now;
+      return { result: null, changed: changed || !!m };
     });
     doc = r.doc;
     actor = resolveActor(doc, k, a);
   }
-  const view = buildView(doc, roleOf(actor, tv), actor.pid, now);
+  const role = roleOf(actor, tv);
+  // the host's view also shows who is online, which the stamp doesn't cover
+  if (role !== "admin" && have === viewStamp(doc, role, actor.pid, now)) return { now, unchanged: true };
+  const view = buildView(doc, role, actor.pid, now);
   if (view.admin) view.admin.storage = storeKind();
+  await addPresence(view, now);
   return view;
 }
 
@@ -79,5 +107,6 @@ export async function act(codeRaw: string, body: { k?: string; a?: string; actio
   const { actor, ...rest } = result as { actor: Actor } & Record<string, unknown>;
   const view = buildView(doc, roleOf(actor, !!body.tv), actor.pid, now);
   if (view.admin) view.admin.storage = storeKind();
+  await addPresence(view, now);
   return { result: rest, view };
 }

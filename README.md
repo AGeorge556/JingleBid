@@ -58,7 +58,7 @@ npm run dev        # http://localhost:3000
 
 Locally (and on a laptop at home on the same Wi-Fi) data is kept in `.data/`.
 In the cloud (Vercel) it needs a Postgres database: set `DATABASE_URL` (or connect a Postgres store,
-which sets `POSTGRES_URL`). The app creates its one table by itself.
+which sets `POSTGRES_URL`). The app creates its tables by itself.
 
 Accounts (`/account`, email and password sign-up) use Neon Auth and are optional: the game itself
 never asks for one. They need `NEON_AUTH_BASE_URL` (written to `.env.local` by `neon deploy`) and
@@ -68,13 +68,15 @@ too and allow the site's address with `neon neon-auth domain add https://your-si
 ```bash
 npm test           # engine checks: draws, rules, 200 simulated auctions
 npm run e2e -- http://localhost:3000   # full party over HTTP with 8 concurrent bidders
+node --import tsx scripts/load.ts http://localhost:3000   # 35 phones and a TV; options are in the file
 ```
 
 ## How it works
 
 - Next.js (App Router) with one JSON document per event, updated inside a database transaction.
-- Phones and the TV poll every second during the auction; all timing is computed on the server,
-  so the auction moves on without a moderator, and the TV and phones stay in sync.
+- Phones and the TV poll about every second during the auction, and get the event only when it changed.
+  All timing is computed on the server, so the auction moves on without a moderator, and the TV and
+  phones stay in sync.
 - Keys: each player has a private key (kept on their phone, or sent as a personal link by the host).
   The host has a separate host key. Gift contents, other people's draws and keys never leave the server.
 

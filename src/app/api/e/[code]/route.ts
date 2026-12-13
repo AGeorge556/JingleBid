@@ -5,7 +5,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ code: strin
   try {
     const { code } = await ctx.params;
     const sp = req.nextUrl.searchParams;
-    const view = await readView(code, sp.get("k"), sp.get("a"), sp.get("tv") === "1");
+    const view = await readView(code, { k: sp.get("k"), a: sp.get("a"), tv: sp.get("tv") === "1", have: sp.get("have") });
     return Response.json(view, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return errorResponse(e);

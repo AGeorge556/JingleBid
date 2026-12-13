@@ -1,7 +1,7 @@
 // What each screen is allowed to see. Secrets (who drew whom, what is inside each
 // gift, PINs, keys) never leave the server unless the viewer is entitled to them.
 import type { EventDoc, Gift, ID, Participant, Settings, Group, FeedItem, Rules, Game, LedgerEntry, Profile } from "./types";
-import { balance, bidBlock, BLOCK_TEXT, lotPhase, lotTiming, nextMinBid, unlockedHints, findP, checkDrawFeasible, type Phase } from "./game";
+import { balance, bidBlock, BLOCK_TEXT, lotTiming, nextMinBid, unlockedHints, findP, checkDrawFeasible } from "./game";
 
 export type Role = "tv" | "player" | "admin";
 
@@ -19,7 +19,6 @@ export interface PersonView {
   seenDraw: boolean;
   tokens: number;
   wonGiftNumber?: number;
-  online: boolean;
 }
 
 export interface WishView {
@@ -51,7 +50,6 @@ export interface LotGiftView {
 export interface LiveLotView {
   gift: LotGiftView;
   startedAt: number;
-  phase: Phase;
   base: number;
   step: number;
   endAt: number;
@@ -88,7 +86,7 @@ export interface AdminExtras {
   rules: Rules;
   games: Game[];
   ledger: LedgerEntry[];
-  people: (PersonView & { key: string; lastSeenAt?: number })[];
+  people: (PersonView & { key: string; lastSeenAt?: number; online: boolean })[]; // the server fills in online
   assignments?: Record<ID, ID>;
   drawHidden: boolean;
   labels?: { groupId: ID; members: number; dealt: number; expected?: number }[]; // group draw: do gifts match guests?
@@ -118,9 +116,16 @@ export interface MeView {
   won?: LotGiftView;
 }
 
+/** Sent instead of the view when the screen already has the latest one. */
+export interface Unchanged {
+  now: number;
+  unchanged: true;
+}
+
 export interface EventView {
   now: number;
   version: number;
+  stamp: string; // changes whenever anything in this view would look different, see viewStamp
   role: Role;
   code: string;
   name: string;
@@ -197,6 +202,13 @@ function myGiftView(g: Gift): MyGiftView {
   };
 }
 
+/** Between saves, only time can change a view: it unlocks the next hint. Screens work out the countdown themselves. */
+export function viewStamp(doc: EventDoc, role: Role, pid: ID | undefined, now: number): string {
+  const lot = doc.auction.current;
+  const gift = lot && doc.gifts.find((g) => g.id === lot.giftId);
+  return [doc.version, gift ? unlockedHints(doc, gift, lot, now).length : 0, role, pid ?? ""].join(".");
+}
+
 export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = Date.now()): EventView {
   const s = doc.settings;
   const winners = new Map(doc.gifts.filter((g) => g.winnerId).map((g) => [g.winnerId!, g.number]));
@@ -214,7 +226,6 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
     seenDraw: !!doc.draw?.seenBy.includes(p.id),
     tokens: balance(doc, p.id),
     wonGiftNumber: winners.get(p.id),
-    online: !!p.lastSeenAt && now - p.lastSeenAt < 30_000,
   }));
 
   // ---- auction
@@ -227,7 +238,6 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
     lot = {
       gift: lotGiftView(doc, gift, now),
       startedAt: a.current.startedAt,
-      phase: lotPhase(doc, a.current, now),
       base: t.base,
       step: t.step,
       endAt: a.current.settledAt ?? t.endAt,
@@ -254,6 +264,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
   const view: EventView = {
     now,
     version: doc.version,
+    stamp: viewStamp(doc, role, pid, now),
     role,
     code: doc.code,
     name: doc.name,
@@ -283,7 +294,8 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
 
   // reveal show: "who was your Santa", stepped by the host on the TV
   if (doc.draw && doc.draw.revealIndex !== undefined && s.drawMode === "person") {
-    const pairs = Object.entries(doc.draw.assignments).map(([giver, recipient]) => ({ giver, recipient }));
+    // sorted, because Postgres may return the keys in another order and every screen must show the same pair
+    const pairs = Object.entries(doc.draw.assignments).sort(([x], [y]) => (x < y ? -1 : 1)).map(([giver, recipient]) => ({ giver, recipient }));
     view.reveal = { index: doc.draw.revealIndex, pairs: pairs.slice(0, doc.draw.revealIndex + 1) };
   }
 
@@ -361,7 +373,7 @@ export function buildView(doc: EventDoc, role: Role, pid: ID | undefined, now = 
       rules: doc.rules,
       games: doc.games,
       ledger: doc.ledger.slice(-200),
-      people: doc.participants.map((x, i) => ({ ...people[i], key: x.key, lastSeenAt: x.lastSeenAt })),
+      people: doc.participants.map((x, i) => ({ ...people[i], key: x.key, lastSeenAt: x.lastSeenAt, online: false })),
       assignments: doc.draw && !hidden ? doc.draw.assignments : undefined,
       drawHidden: hidden,
       labels:

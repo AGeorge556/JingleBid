@@ -1,15 +1,19 @@
 // Storage adapters. Postgres when a connection string is set (Vercel + Supabase/Neon),
 // otherwise a JSON file on disk (handy for running the whole party from a laptop on home Wi-Fi).
-import type { EventDoc } from "./types";
+import type { EventDoc, ID } from "./types";
 import { GameError } from "./game";
 import { promises as fs } from "fs";
 import path from "path";
 
 export interface Store {
+  /** The returned document is shared with other requests: read it, never change it. */
   get(code: string): Promise<EventDoc | null>;
   create(doc: EventDoc): Promise<void>;
   /** Run fn on the latest document under a lock; saves when fn returns changed !== false. */
   update<T>(code: string, fn: (doc: EventDoc) => { result: T; changed?: boolean }): Promise<{ doc: EventDoc; result: T }>;
+  /** Note that someone's screen is open. Kept outside the document, so it doesn't count as a change to the event. */
+  touch(code: string, pid: ID, at: number): Promise<void>;
+  lastTouches(code: string): Promise<Map<ID, number>>;
   remove(code: string): Promise<void>;
   kind: string;
 }
@@ -39,6 +43,12 @@ async function getSql(): Promise<Sql> {
         version integer not null default 1,
         updated_at timestamptz not null default now()
       )`;
+      await sql`create table if not exists jb_seen (
+        code text not null,
+        pid text not null,
+        at bigint not null,
+        primary key (code, pid)
+      )`;
       return sql;
     })().catch((e) => {
       sqlPromise = null;
@@ -48,12 +58,38 @@ async function getSql(): Promise<Sql> {
   return sqlPromise;
 }
 
+// Every screen asks for the event about once a second, and database plans bill what the database sends.
+// So each server keeps the last version it saw, and the database only sends the event when that is out of date.
+// ponytail: cleared when it holds 100 events; use a real LRU if many parties ever run at once.
+const cache = new Map<string, { version: number; doc: EventDoc }>();
+const reading = new Map<string, Promise<EventDoc | null>>();
+
+function remember(code: string, version: number, doc: EventDoc) {
+  if (cache.size >= 100) cache.clear();
+  if (version >= (cache.get(code)?.version ?? 0)) cache.set(code, { version, doc });
+}
+
+async function readLatest(sql: Sql | import("postgres").TransactionSql, code: string, lock: boolean): Promise<EventDoc | null> {
+  const known = cache.get(code);
+  const [row] = await sql<{ version: number; doc: EventDoc | null }[]>`
+    select version, case when version = ${known?.version ?? 0} then null else doc end as doc
+    from jb_events where code = ${code} ${lock ? sql`for update` : sql``}`;
+  if (!row) return null;
+  if (!row.doc) return known!.doc;
+  remember(code, row.version, row.doc);
+  return row.doc;
+}
+
 const pgStore: Store = {
   kind: "postgres",
   async get(code) {
-    const sql = await getSql();
-    const rows = await sql<{ doc: EventDoc }[]>`select doc from jb_events where code = ${code}`;
-    return rows[0]?.doc ?? null;
+    // screens that ask while this server is already reading share that one answer
+    let read = reading.get(code);
+    if (!read) {
+      read = getSql().then((sql) => readLatest(sql, code, false)).finally(() => reading.delete(code));
+      reading.set(code, read);
+    }
+    return read;
   },
   async create(doc) {
     const sql = await getSql();
@@ -62,27 +98,41 @@ const pgStore: Store = {
   async update<T>(code: string, fn: (doc: EventDoc) => { result: T; changed?: boolean }) {
     const sql = await getSql();
     const out = await sql.begin(async (tx) => {
-      const rows = await tx<{ doc: EventDoc }[]>`select doc from jb_events where code = ${code} for update`;
-      if (!rows[0]) throw new GameError("Event not found.", 404);
-      const doc = rows[0].doc;
+      const latest = await readLatest(tx, code, true);
+      if (!latest) throw new GameError("Event not found.", 404);
+      const doc = structuredClone(latest);
       const { result, changed } = fn(doc);
       if (changed !== false) {
         doc.version = (doc.version || 0) + 1;
         await tx`update jb_events set doc = ${tx.json(doc as never)}, version = ${doc.version}, updated_at = now() where code = ${code}`;
       }
-      return { doc, result };
+      return { doc, result, saved: changed !== false };
     });
-    return out as unknown as { doc: EventDoc; result: T };
+    const { doc, result, saved } = out as unknown as { doc: EventDoc; result: T; saved: boolean };
+    // only after the commit, and as JSON, so the copy is what the database would have sent
+    if (saved) remember(code, doc.version, JSON.parse(JSON.stringify(doc)));
+    return { doc, result };
+  },
+  async touch(code, pid, at) {
+    const sql = await getSql();
+    await sql`insert into jb_seen (code, pid, at) values (${code}, ${pid}, ${at}) on conflict (code, pid) do update set at = excluded.at`;
+  },
+  async lastTouches(code) {
+    const sql = await getSql();
+    const rows = await sql<{ pid: ID; at: string }[]>`select pid, at from jb_seen where code = ${code}`;
+    return new Map(rows.map((r) => [r.pid, Number(r.at)]));
   },
   async remove(code) {
     const sql = await getSql();
     await sql`delete from jb_events where code = ${code}`;
+    await sql`delete from jb_seen where code = ${code}`;
   },
 };
 
 // ---------------------------------------------------------------- JSON file
 const DATA_DIR = process.env.JB_DATA_DIR || path.join(/*turbopackIgnore: true*/ process.cwd(), ".data");
 const mem = new Map<string, EventDoc>();
+const touches = new Map<string, Map<ID, number>>();
 let loaded = false;
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -143,9 +193,16 @@ const fileStore: Store = {
       return { doc, result };
     });
   },
+  async touch(code, pid, at) {
+    touches.set(code, (touches.get(code) ?? new Map()).set(pid, at));
+  },
+  async lastTouches(code) {
+    return touches.get(code) ?? new Map();
+  },
   async remove(code) {
     await loadAll();
     await lock(async () => {
+      touches.delete(code);
       mem.delete(code);
       await fs.rm(path.join(/*turbopackIgnore: true*/ DATA_DIR, `${code}.json`), { force: true });
     });
